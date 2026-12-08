@@ -70,3 +70,25 @@ def test_register_login_pair_and_usage():
 
 def test_protected_routes_reject_missing_token():
     assert client.get("/v1/devices").status_code == 401
+
+
+def test_one_tap_child_device_registration_requires_consent_and_is_idempotent():
+    payload = {
+        "installation_id": "a" * 64,
+        "device_name": "Samsung Test",
+        "model": "SM-Test",
+        "android_version": "13",
+        "consent": True,
+    }
+    rejected = client.post("/v1/device/register", json={**payload, "consent": False})
+    assert rejected.status_code == 400
+
+    first = client.post("/v1/device/register", json=payload)
+    assert first.status_code == 200
+    assert first.json()["status"] == "registered"
+    assert first.json()["is_new"] is True
+
+    second = client.post("/v1/device/register", json=payload)
+    assert second.status_code == 200
+    assert second.json()["is_new"] is False
+    assert second.json()["device_id"] == first.json()["device_id"]
