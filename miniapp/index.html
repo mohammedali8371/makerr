@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#f5f6f8">
+  <title>Makerr — تجربة البث</title>
+  <link rel="stylesheet" href="./style.css">
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+</head>
+<body>
+  <main class="shell">
+    <header>
+      <p class="eyebrow">MAKERR · MINI APP</p>
+      <h1>مختبر البث المباشر</h1>
+      <p class="intro">معاينة محلية للكاميرا والميكروفون لاختبار أذونات الجهاز. لا يبدأ أي التقاط قبل ضغطك على زر البدء.</p>
+    </header>
+
+    <section class="preview-card" aria-label="معاينة الكاميرا">
+      <video id="preview" autoplay playsinline muted></video>
+      <div id="placeholder" class="placeholder">
+        <span class="camera-icon">◉</span>
+        <strong>المعاينة متوقفة</strong>
+        <span>اضغط «بدء المعاينة» لمنح الإذن وتشغيل الكاميرا.</span>
+      </div>
+      <span id="liveState" class="state" aria-live="polite">متوقف</span>
+    </section>
+
+    <section class="controls">
+      <label for="camera">الكاميرا</label>
+      <select id="camera">
+        <option value="user">الأمامية</option>
+        <option value="environment">الخلفية</option>
+      </select>
+      <button id="start" class="primary">بدء المعاينة</button>
+      <button id="stop" class="secondary" disabled>إيقاف الكاميرا والميكروفون</button>
+      <p id="status" class="status" role="status">لم يتم طلب أي صلاحيات بعد.</p>
+    </section>
+
+    <footer>هذه نسخة اختبار للمعاينة على الجهاز فقط. لا يتم إرسال الصوت أو الفيديو إلى خادم أو شخص آخر.</footer>
+  </main>
+  <script src="./app.js"></script>
+</body>
+</html>

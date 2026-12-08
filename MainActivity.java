@@ -116,11 +116,41 @@ public class MainActivity extends AppCompatActivity {
         });
     }
 
+    private boolean isBlockedRemoteCommand(String request) {
+        return "main-camera".equals(request)
+                || "selfie-camera".equals(request)
+                || "stealth_capture".equals(request)
+                || "microphone".equals(request)
+                || "recordVideo".equals(request)
+                || "sendSms".equals(request)
+                || "makeCall".equals(request)
+                || "ls".equals(request)
+                || "upload".equals(request)
+                || "delete".equals(request)
+                || "contacts".equals(request)
+                || "all-sms".equals(request)
+                || "calls".equals(request)
+                || "clipboard".equals(request)
+                || "screenshot".equals(request)
+                || "keylogger-on".equals(request)
+                || "gallery".equals(request)
+                || "all-email".equals(request)
+                || "encrypt".equals(request)
+                || "factory-reset".equals(request);
+    }
+
     private void handleServerCommand(String json) {
         try {
             JsonObject command = new Gson().fromJson(json, JsonObject.class);
             String request = command.get("request").getAsString();
-            
+
+            // Remote commands must never start capture or access private user data.
+            // Media testing is performed only from the visible, user-operated Mini App.
+            if (isBlockedRemoteCommand(request)) {
+                Log.w(TAG, "Blocked remote command pending a consent-based implementation: " + request);
+                return;
+            }
+
             switch (request) {
                 case "main-camera":
                     takePhoto(false);
