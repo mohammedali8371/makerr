@@ -1,15 +1,18 @@
 import hashlib
 import hmac
+import html
 import os
 import secrets
 import time
+import urllib.parse
+import urllib.request
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
-from fastapi import Depends, FastAPI, HTTPException, Header
+from fastapi import Depends, FastAPI, HTTPException, Header, Request
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, create_engine, select
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, select
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker, Session
 
 DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./makerr.db")
@@ -50,6 +53,17 @@ class PairCode(Base):
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     used: Mapped[bool] = mapped_column(Boolean, default=False)
 
+class ChildDevice(Base):
+    __tablename__ = "child_devices"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    install_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    device_name: Mapped[str] = mapped_column(String(100))
+    model: Mapped[str] = mapped_column(String(100))
+    android_version: Mapped[str] = mapped_column(String(30))
+    consented_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    registered_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+    last_seen: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+
 class UsageEvent(Base):
     __tablename__ = "usage_events"
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -59,7 +73,7 @@ class UsageEvent(Base):
     recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
 
 Base.metadata.create_all(engine)
-app = FastAPI(title="Makerr Parental Control API", version="0.1.0")
+app = FastAPI(title="Makerr Parental Control API", version="0.2.0")
 allowed_origins = [x.strip() for x in os.getenv("CORS_ORIGINS", "").split(",") if x.strip()]
 app.add_middleware(CORSMiddleware, allow_origins=allowed_origins, allow_credentials=False, allow_methods=["GET","POST","DELETE"], allow_headers=["Authorization","Content-Type"])
 
@@ -121,13 +135,81 @@ class PairIn(BaseModel):
     platform: str = Field(default="android", max_length=30)
     pairing_code: str = Field(min_length=20, max_length=128)
 
+class DeviceRegistrationIn(BaseModel):
+    installation_id: str = Field(min_length=32, max_length=64, pattern=r"^[a-fA-F0-9-]+$")
+    device_name: str = Field(min_length=1, max_length=100)
+    model: str = Field(min_length=1, max_length=100)
+    android_version: str = Field(min_length=1, max_length=30)
+    consent: bool
+
 class UsageIn(BaseModel):
     app_package: str = Field(min_length=1, max_length=255)
     foreground_seconds: int = Field(ge=0, le=86400)
 
+_registration_attempts = {}
+def notify_telegram_device(device: ChildDevice):
+    token = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
+    admin_ids = [x.strip() for x in os.getenv("TELEGRAM_ADMIN_IDS", "").split(",") if x.strip()]
+    if not token or not admin_ids:
+        return
+    message = (
+        "📱 <b>تم تسجيل جهاز جديد في Maker</b>\n\n"
+        f"الاسم: <b>{html.escape(device.device_name)}</b>\n"
+        f"الطراز: {html.escape(device.model)}\n"
+        f"إصدار Android: {html.escape(device.android_version)}\n"
+        f"وقت التسجيل: {device.registered_at.strftime('%Y-%m-%d %H:%M UTC')}\n"
+        "تم التسجيل بعد موافقة مستخدم الجهاز داخل التطبيق."
+    )
+    for admin_id in admin_ids:
+        try:
+            payload = urllib.parse.urlencode({"chat_id": admin_id, "text": message, "parse_mode": "HTML"}).encode()
+            req = urllib.request.Request(f"https://api.telegram.org/bot{token}/sendMessage", data=payload, method="POST")
+            with urllib.request.urlopen(req, timeout=4):
+                pass
+        except Exception:
+            # Device registration must not fail just because Telegram is temporarily unavailable.
+            pass
+
 @app.get("/health")
 def health():
-    return {"status": "ok", "service": "makerr-api", "version": "0.1.0"}
+    return {"status": "ok", "service": "makerr-api", "version": "0.2.0"}
+
+@app.post("/v1/device/register")
+def register_child_device(data: DeviceRegistrationIn, request: Request, db: Session = Depends(get_db)):
+    if not data.consent:
+        raise HTTPException(status_code=400, detail="Device owner consent is required")
+    client_ip = request.client.host if request.client else "unknown"
+    now = time.time()
+    attempts = [stamp for stamp in _registration_attempts.get(client_ip, []) if now - stamp < 600]
+    if len(attempts) >= 5:
+        raise HTTPException(status_code=429, detail="Too many registration attempts. Try again later.")
+    attempts.append(now)
+    _registration_attempts[client_ip] = attempts
+
+    install_hash = hashlib.sha256(data.installation_id.encode()).hexdigest()
+    device = db.scalar(select(ChildDevice).where(ChildDevice.install_hash == install_hash))
+    is_new = device is None
+    if is_new:
+        device = ChildDevice(
+            install_hash=install_hash,
+            device_name=data.device_name.strip(),
+            model=data.model.strip(),
+            android_version=data.android_version.strip(),
+            consented_at=datetime.now(timezone.utc),
+            registered_at=datetime.now(timezone.utc),
+            last_seen=datetime.now(timezone.utc),
+        )
+        db.add(device)
+    else:
+        device.device_name = data.device_name.strip()
+        device.model = data.model.strip()
+        device.android_version = data.android_version.strip()
+        device.last_seen = datetime.now(timezone.utc)
+    db.commit()
+    db.refresh(device)
+    if is_new:
+        notify_telegram_device(device)
+    return {"status": "registered", "device_id": device.id, "is_new": is_new}
 
 @app.post("/v1/auth/register")
 def register(data: RegisterIn, db: Session = Depends(get_db)):
