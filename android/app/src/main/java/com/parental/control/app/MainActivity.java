@@ -2,16 +2,15 @@ package com.parental.control.app;
 
 import android.app.Activity;
 import android.content.SharedPreferences;
+import android.os.Build;
 import android.os.Bundle;
-import android.text.InputType;
 import android.view.ViewGroup;
 import android.widget.Button;
-import android.widget.EditText;
+import android.widget.CheckBox;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
-import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.BufferedReader;
@@ -21,317 +20,175 @@ import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.util.UUID;
 
 public class MainActivity extends Activity {
-    private static final String PREFS = "makerr_private";
-    private static final String KEY_SERVER = "server_url";
-    private static final String KEY_TOKEN = "access_token";
-
-    private SharedPreferences preferences;
-    private EditText serverUrl;
-    private EditText emailInput;
-    private EditText passwordInput;
+    private static final String PREFS = "makerr_device";
+    private static final String KEY_INSTALL_ID = "installation_id";
+    private static final String KEY_REGISTERED = "registered";
     private TextView status;
-    private LinearLayout content;
-    private String accessToken = "";
+    private CheckBox consent;
+    private Button registerButton;
+    private SharedPreferences preferences;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         preferences = getSharedPreferences(PREFS, MODE_PRIVATE);
-        accessToken = preferences.getString(KEY_TOKEN, "");
-        renderScreen();
+        showSetup();
     }
 
-    private void renderScreen() {
+    private void showSetup() {
         ScrollView scroll = new ScrollView(this);
-        content = new LinearLayout(this);
-        content.setOrientation(LinearLayout.VERTICAL);
-        int padding = dp(22);
-        content.setPadding(padding, padding, padding, padding);
-        scroll.addView(content);
+        LinearLayout layout = new LinearLayout(this);
+        layout.setOrientation(LinearLayout.VERTICAL);
+        int padding = dp(24);
+        layout.setPadding(padding, padding, padding, padding);
+        scroll.addView(layout);
 
-        TextView heading = new TextView(this);
-        heading.setText("Maker — الرقابة الأبوية");
-        heading.setTextSize(25);
-        heading.setPadding(0, 0, 0, dp(12));
-        content.addView(heading, matchWrap());
+        TextView title = new TextView(this);
+        title.setText("Maker");
+        title.setTextSize(30);
+        title.setPadding(0, 0, 0, dp(10));
+        layout.addView(title, matchWrap());
 
-        TextView intro = new TextView(this);
-        intro.setText("إدارة حساب ولي الأمر وربط الأجهزة بطريقة واضحة وبموافقة مستخدم الجهاز.");
-        intro.setTextSize(15);
-        intro.setPadding(0, 0, 0, dp(18));
-        content.addView(intro, matchWrap());
+        TextView subtitle = new TextView(this);
+        subtitle.setText("إعداد جهاز الطفل");
+        subtitle.setTextSize(21);
+        subtitle.setPadding(0, 0, 0, dp(18));
+        layout.addView(subtitle, matchWrap());
 
-        serverUrl = new EditText(this);
-        serverUrl.setSingleLine(true);
-        serverUrl.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
-        serverUrl.setHint("رابط الخادم HTTPS");
-        serverUrl.setText(preferences.getString(KEY_SERVER, ""));
-        content.addView(serverUrl, matchWrap());
+        TextView explanation = new TextView(this);
+        explanation.setText(
+                "بعد موافقتك، سيرسل التطبيق اسم الجهاز وطرازه وإصدار Android إلى خادم Maker، " +
+                "وسيظهر إشعار بتسجيل الجهاز في بوت ولي الأمر. لا يحتاج هذا الإعداد إلى حساب أو كلمة مرور."
+        );
+        explanation.setTextSize(16);
+        explanation.setPadding(0, 0, 0, dp(18));
+        layout.addView(explanation, matchWrap());
 
-        if (accessToken.isEmpty()) {
-            renderAuthentication();
-        } else {
-            renderParentDashboard();
-        }
+        consent = new CheckBox(this);
+        consent.setText("أفهم وأوافق على إرسال بيانات تعريف الجهاز المذكورة أعلاه إلى ولي الأمر.");
+        consent.setTextSize(15);
+        layout.addView(consent, matchWrap());
+
+        registerButton = new Button(this);
+        registerButton.setText("موافقة وربط الجهاز");
+        layout.addView(registerButton, matchWrap());
+        registerButton.setOnClickListener(v -> registerDevice());
 
         status = new TextView(this);
-        status.setText("جاهز");
-        status.setTextSize(14);
-        status.setPadding(0, dp(18), 0, dp(12));
-        content.addView(status, matchWrap());
+        status.setTextSize(15);
+        status.setPadding(0, dp(18), 0, dp(8));
+        layout.addView(status, matchWrap());
+
+        if (preferences.getBoolean(KEY_REGISTERED, false)) {
+            consent.setVisibility(android.view.View.GONE);
+            registerButton.setText("إعادة إرسال حالة الجهاز");
+            status.setText("هذا الجهاز مسجل مسبقاً في Maker.");
+        } else {
+            status.setText("لم يتم تسجيل الجهاز بعد.");
+        }
+
         setContentView(scroll);
     }
 
-    private void renderAuthentication() {
-        emailInput = new EditText(this);
-        emailInput.setSingleLine(true);
-        emailInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
-        emailInput.setHint("البريد الإلكتروني");
-        content.addView(emailInput, matchWrap());
-
-        passwordInput = new EditText(this);
-        passwordInput.setSingleLine(true);
-        passwordInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        passwordInput.setHint("كلمة المرور — 12 حرفاً على الأقل");
-        content.addView(passwordInput, matchWrap());
-
-        Button login = makeButton("تسجيل الدخول");
-        content.addView(login, matchWrap());
-        login.setOnClickListener(v -> authenticate("/v1/auth/login", login));
-
-        Button register = makeButton("إنشاء حساب ولي أمر");
-        content.addView(register, matchWrap());
-        register.setOnClickListener(v -> authenticate("/v1/auth/register", register));
-    }
-
-    private void renderParentDashboard() {
-        TextView account = new TextView(this);
-        account.setText("تم تسجيل الدخول. هذا القسم مخصص لإدارة حساب ولي الأمر.");
-        account.setTextSize(16);
-        account.setPadding(0, dp(12), 0, dp(12));
-        content.addView(account, matchWrap());
-
-        Button pairing = makeButton("إنشاء رمز ربط لجهاز الطفل");
-        content.addView(pairing, matchWrap());
-        pairing.setOnClickListener(v -> createPairingCode(pairing));
-
-        Button devices = makeButton("عرض الأجهزة المرتبطة");
-        content.addView(devices, matchWrap());
-        devices.setOnClickListener(v -> loadDevices(devices));
-
-        Button logout = makeButton("تسجيل الخروج");
-        content.addView(logout, matchWrap());
-        logout.setOnClickListener(v -> {
-            accessToken = "";
-            preferences.edit().remove(KEY_TOKEN).apply();
-            renderScreen();
-        });
-    }
-
-    private void authenticate(String path, Button button) {
-        String base = getBaseUrl();
-        String email = emailInput.getText().toString().trim();
-        String password = passwordInput.getText().toString();
-        if (base == null) {
-            setStatus("أدخل رابط الخادم الصحيح الذي يبدأ بـ https://");
+    private void registerDevice() {
+        if (!preferences.getBoolean(KEY_REGISTERED, false) && !consent.isChecked()) {
+            status.setText("يرجى الموافقة أولاً حتى يتم تسجيل الجهاز.");
             return;
         }
-        if (email.isEmpty() || password.length() < 12) {
-            setStatus("أدخل البريد الإلكتروني وكلمة مرور من 12 حرفاً على الأقل.");
+        String base = BuildConfig.API_BASE_URL == null ? "" : BuildConfig.API_BASE_URL.trim();
+        base = base.replaceAll("/+$", "");
+        if (!base.startsWith("https://") || base.length() <= 8) {
+            status.setText("خادم Maker لم يُضبط بعد. يلزم إعداد رابط الخادم قبل النشر.");
             return;
         }
+
+        String installId = preferences.getString(KEY_INSTALL_ID, null);
+        if (installId == null) {
+            installId = UUID.randomUUID().toString().replace("-", "")
+                    + UUID.randomUUID().toString().replace("-", "");
+            preferences.edit().putString(KEY_INSTALL_ID, installId).apply();
+        }
+
+        String manufacturer = Build.MANUFACTURER == null ? "Android" : Build.MANUFACTURER;
+        String model = Build.MODEL == null ? "جهاز Android" : Build.MODEL;
+        String deviceName = (manufacturer + " " + model).trim();
+        String androidVersion = Build.VERSION.RELEASE == null ? "غير معروف" : Build.VERSION.RELEASE;
 
         JSONObject body = new JSONObject();
         try {
-            body.put("email", email);
-            body.put("password", password);
-        } catch (Exception ignored) {
-            setStatus("تعذر تجهيز بيانات الطلب.");
+            body.put("installation_id", installId);
+            body.put("device_name", deviceName);
+            body.put("model", model);
+            body.put("android_version", androidVersion);
+            body.put("consent", true);
+        } catch (Exception error) {
+            status.setText("تعذر تجهيز بيانات التسجيل.");
             return;
         }
 
-        setBusy(button, true, "جارٍ الاتصال...");
-        request("POST", path, body, null, result -> {
-            setBusy(button, false, null);
-            if (result.code >= 200 && result.code < 300) {
-                try {
-                    String token = result.json.getString("access_token");
-                    accessToken = token;
-                    preferences.edit().putString(KEY_SERVER, base)
-                            .putString(KEY_TOKEN, token).apply();
-                    renderScreen();
-                } catch (Exception error) {
-                    setStatus("استجابة الخادم غير مكتملة.");
-                }
-            } else {
-                setStatus("فشل الطلب (" + result.code + "): " + result.message);
-            }
-        });
-    }
-
-    private void createPairingCode(Button button) {
-        if (getBaseUrl() == null) {
-            setStatus("أدخل رابط الخادم HTTPS أولاً.");
-            return;
-        }
-        setBusy(button, true, "جارٍ إنشاء الرمز...");
-        request("POST", "/v1/pairing/code", new JSONObject(), accessToken, result -> {
-            setBusy(button, false, null);
-            if (result.code >= 200 && result.code < 300) {
-                try {
-                    String code = result.json.getString("pairing_code");
-                    int seconds = result.json.optInt("expires_in_seconds", 600);
-                    setStatus("رمز الربط (صالح لمدة " + (seconds / 60) + " دقائق):\n" + code
-                            + "\nأدخله على جهاز الطفل أثناء إعداد ظاهر وبموافقة مستخدمه.");
-                } catch (Exception error) {
-                    setStatus("تعذر قراءة رمز الربط.");
-                }
-            } else {
-                setStatus("تعذر إنشاء الرمز (" + result.code + "): " + result.message);
-            }
-        });
-    }
-
-    private void loadDevices(Button button) {
-        if (getBaseUrl() == null) {
-            setStatus("أدخل رابط الخادم HTTPS أولاً.");
-            return;
-        }
-        setBusy(button, true, "جارٍ تحميل الأجهزة...");
-        request("GET", "/v1/devices", null, accessToken, result -> {
-            setBusy(button, false, null);
-            if (result.code >= 200 && result.code < 300) {
-                try {
-                    JSONArray devices = result.array;
-                    if (devices == null || devices.length() == 0) {
-                        setStatus("لا توجد أجهزة مرتبطة حتى الآن.");
-                        return;
-                    }
-                    StringBuilder text = new StringBuilder("الأجهزة المرتبطة:\n");
-                    for (int i = 0; i < devices.length(); i++) {
-                        JSONObject device = devices.getJSONObject(i);
-                        text.append("• ").append(device.optString("name", "جهاز"))
-                                .append(" — ").append(device.optString("platform", "android"))
-                                .append(" — رقم ").append(device.optInt("id")).append("\n");
-                    }
-                    setStatus(text.toString());
-                } catch (Exception error) {
-                    setStatus("تعذر قراءة قائمة الأجهزة.");
-                }
-            } else {
-                setStatus("تعذر تحميل الأجهزة (" + result.code + "): " + result.message);
-            }
-        });
-    }
-
-    private void request(String method, String path, JSONObject body, String token, RequestCallback callback) {
-        String base = getBaseUrl();
-        if (base == null) {
-            callback.onResult(new ApiResult(0, null, null, "رابط الخادم غير صحيح"));
-            return;
-        }
+        registerButton.setEnabled(false);
+        status.setText("جارٍ تسجيل الجهاز...");
+        String endpoint = base + "/v1/device/register";
         new Thread(() -> {
             HttpURLConnection connection = null;
-            ApiResult result;
+            int responseCode = 0;
+            String responseText = "";
             try {
-                connection = (HttpURLConnection) new URL(base + path).openConnection();
-                connection.setRequestMethod(method);
+                connection = (HttpURLConnection) new URL(endpoint).openConnection();
+                connection.setRequestMethod("POST");
                 connection.setConnectTimeout(12000);
                 connection.setReadTimeout(12000);
+                connection.setDoOutput(true);
                 connection.setRequestProperty("Accept", "application/json");
-                if (token != null && !token.isEmpty()) {
-                    connection.setRequestProperty("Authorization", "Bearer " + token);
+                connection.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+                try (OutputStream output = connection.getOutputStream()) {
+                    output.write(body.toString().getBytes(StandardCharsets.UTF_8));
                 }
-                if (body != null) {
-                    connection.setDoOutput(true);
-                    connection.setRequestProperty("Content-Type", "application/json; charset=utf-8");
-                    try (OutputStream output = connection.getOutputStream()) {
-                        output.write(body.toString().getBytes(StandardCharsets.UTF_8));
-                    }
-                }
-                int code = connection.getResponseCode();
-                InputStream stream = code >= 200 && code < 400
+                responseCode = connection.getResponseCode();
+                InputStream stream = responseCode >= 200 && responseCode < 400
                         ? connection.getInputStream() : connection.getErrorStream();
-                StringBuilder response = new StringBuilder();
                 if (stream != null) {
+                    StringBuilder response = new StringBuilder();
                     try (BufferedReader reader = new BufferedReader(
                             new InputStreamReader(stream, StandardCharsets.UTF_8))) {
                         String line;
                         while ((line = reader.readLine()) != null) response.append(line);
                     }
+                    responseText = response.toString();
                 }
-                String raw = response.toString();
-                JSONObject json = null;
-                JSONArray array = null;
-                String message = raw;
-                try {
-                    if (raw.startsWith("[")) array = new JSONArray(raw);
-                    else if (raw.startsWith("{")) {
-                        json = new JSONObject(raw);
-                        message = json.optString("detail", raw);
-                    }
-                } catch (Exception ignored) { }
-                result = new ApiResult(code, json, array, message);
             } catch (Exception error) {
-                result = new ApiResult(0, null, null,
-                        error.getClass().getSimpleName() + ": " + error.getMessage());
+                responseText = error.getClass().getSimpleName() + ": " + error.getMessage();
             } finally {
                 if (connection != null) connection.disconnect();
             }
-            ApiResult finalResult = result;
-            runOnUiThread(() -> callback.onResult(finalResult));
+
+            final int code = responseCode;
+            final String message = responseText;
+            runOnUiThread(() -> {
+                registerButton.setEnabled(true);
+                if (code >= 200 && code < 300) {
+                    preferences.edit().putBoolean(KEY_REGISTERED, true).apply();
+                    consent.setVisibility(android.view.View.GONE);
+                    registerButton.setText("إعادة إرسال حالة الجهاز");
+                    status.setText("تم تسجيل الجهاز بنجاح. سيظهر إشعار في بوت ولي الأمر.");
+                } else {
+                    status.setText("تعذر تسجيل الجهاز (" + code + ").\n" + message);
+                }
+            });
         }).start();
-    }
-
-    private String getBaseUrl() {
-        String value = serverUrl.getText().toString().trim().replaceAll("/+$", "");
-        if (!value.startsWith("https://") || value.length() <= 8) return null;
-        preferences.edit().putString(KEY_SERVER, value).apply();
-        return value;
-    }
-
-    private void setStatus(String message) {
-        if (status != null) status.setText(message);
-    }
-
-    private void setBusy(Button button, boolean busy, String message) {
-        button.setEnabled(!busy);
-        if (message != null) setStatus(message);
-    }
-
-    private Button makeButton(String label) {
-        Button button = new Button(this);
-        button.setText(label);
-        return button;
     }
 
     private LinearLayout.LayoutParams matchWrap() {
         return new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT);
+                ViewGroup.LayoutParams.WRAP_CONTENT
+        );
     }
 
     private int dp(int value) {
         return (int) (value * getResources().getDisplayMetrics().density + 0.5f);
-    }
-
-    private interface RequestCallback {
-        void onResult(ApiResult result);
-    }
-
-    private static class ApiResult {
-        final int code;
-        final JSONObject json;
-        final JSONArray array;
-        final String message;
-
-        ApiResult(int code, JSONObject json, JSONArray array, String message) {
-            this.code = code;
-            this.json = json;
-            this.array = array;
-            this.message = message == null ? "" : message;
-        }
     }
 }
