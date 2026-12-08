@@ -1,0 +1,18 @@
+name: Makerr server validation
+on:
+  push:
+    branches: ["main", "setup/server-foundation"]
+  pull_request:
+    branches: ["main"]
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compile Python sources
+        run: python -m compileall -q server/app
+      - name: Build API container
+        run: docker build -t makerr-api:ci ./server
