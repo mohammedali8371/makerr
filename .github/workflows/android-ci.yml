@@ -33,6 +33,8 @@ jobs:
         with:
           gradle-version: '8.9'
       - name: Assemble unsigned debug APK
+        env:
+          MAKERR_API_BASE_URL: ${{ secrets.MAKERR_API_BASE_URL }}
         run: gradle -p android :app:assembleDebug
       - name: Upload unsigned debug APK
         if: success()
