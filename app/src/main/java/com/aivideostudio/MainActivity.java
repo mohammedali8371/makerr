@@ -1,20 +1,20 @@
 package com.aivideostudio;
 
 import android.app.Activity;
+import android.content.BroadcastReceiver;
 import android.content.ClipData;
 import android.content.ClipboardManager;
-import android.content.BroadcastReceiver;
-import android.content.IntentFilter;
-import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
-import android.content.pm.PackageManager;
+import android.content.IntentFilter;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.view.Gravity;
+import android.view.View;
 import android.view.ViewGroup;
-import android.view.accessibility.AccessibilityManager;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
@@ -28,11 +28,11 @@ import java.util.List;
 public class MainActivity extends Activity {
     private static final int PICK_MEDIA = 410;
     private EditText promptInput;
-    private TextView status;
-    private TextView planView;
-    private TextView mediaView;
+    private TextView status, planView, mediaView;
+    private LinearLayout planContainer;
     private PromptPlanner.Plan currentPlan;
     private final List<Uri> selectedMedia = new ArrayList<>();
+
     private final BroadcastReceiver geminiReceiver = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) { refreshGeminiResult(); }
     };
@@ -40,11 +40,19 @@ public class MainActivity extends Activity {
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         buildScreen();
-        registerReceiver(geminiReceiver, new IntentFilter("com.aivideostudio.GEMINI_BRIDGE_UPDATE"));
+        try { registerReceiver(geminiReceiver, new IntentFilter("com.aivideostudio.GEMINI_BRIDGE_UPDATE")); }
+        catch (Exception ignored) { }
+        handleIncomingShare(getIntent());
+    }
+
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleIncomingShare(intent);
     }
 
     @Override protected void onDestroy() {
-        try { unregisterReceiver(geminiReceiver); } catch (IllegalArgumentException ignored) { }
+        try { unregisterReceiver(geminiReceiver); } catch (Exception ignored) { }
         super.onDestroy();
     }
 
@@ -57,175 +65,168 @@ public class MainActivity extends Activity {
         int pad = dp(18);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(pad, pad, pad, pad);
-        root.setBackgroundColor(0xFFF4F6FA);
+        root.setBackgroundColor(0xFFF3F4F8);
 
         ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(pad, dp(12), pad, dp(28));
         scroll.addView(content);
 
-        TextView title = new TextView(this);
-        title.setText("AI VIDEO STUDIO");
-        title.setTextSize(25);
-        title.setTextColor(0xFF172554);
-        title.setGravity(Gravity.CENTER);
-        title.setPadding(0, dp(18), 0, dp(6));
-        content.addView(title, matchWrap());
+        LinearLayout hero = new LinearLayout(this);
+        hero.setOrientation(LinearLayout.VERTICAL);
+        hero.setGravity(Gravity.CENTER);
+        hero.setPadding(pad, dp(25), pad, dp(25));
+        hero.setBackground(gradient(0xFF171A3A, 0xFF4931A5, dp(24)));
+        TextView logo = text("MAKERR", 29, 0xFFFFFFFF, true);
+        logo.setGravity(Gravity.CENTER);
+        hero.addView(logo, matchWrap());
+        TextView tagline = text("استوديو صناعة الفيديو بالذكاء الاصطناعي", 15, 0xFFE3E4FF, false);
+        tagline.setGravity(Gravity.CENTER);
+        tagline.setPadding(0, dp(6), 0, dp(12));
+        hero.addView(tagline, matchWrap());
+        TextView chips = text("فكرة  •  مشاهد  •  وسائط  •  مونتاج", 12, 0xFFFFFFFF, true);
+        chips.setGravity(Gravity.CENTER);
+        hero.addView(chips, matchWrap());
+        content.addView(hero, matchWrap());
 
-        TextView subtitle = new TextView(this);
-        subtitle.setText("مخرجك الذكي لمساعدتك في المونتاج على CapCut");
-        subtitle.setTextSize(16);
-        subtitle.setTextColor(0xFF334155);
-        subtitle.setGravity(Gravity.CENTER);
-        content.addView(subtitle, matchWrap());
-
-        addSection(content, "1 — اكتب فكرة الفيديو");
+        addSection(content, "ابدأ مشروعك");
         promptInput = new EditText(this);
-        promptInput.setHint("مثال: فيديو وثائقي غامض عن العودة بالزمن، مدته دقيقة، عمودي 9:16، تعليق صوتي عربي...");
+        promptInput.setHint("اكتب فكرة الفيديو، مثلاً: قصة غامضة عن العودة بالزمن، دقيقة واحدة، عمودي...");
         promptInput.setTextSize(15);
         promptInput.setGravity(Gravity.TOP | Gravity.RIGHT);
+        promptInput.setTextColor(0xFF172033);
+        promptInput.setHintTextColor(0xFF8992A5);
         promptInput.setMinLines(4);
-        promptInput.setPadding(pad, pad, pad, pad);
-        content.addView(promptInput, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(135)));
+        promptInput.setPadding(dp(15), dp(14), dp(15), dp(14));
+        promptInput.setBackground(rounded(0xFFFFFFFF, 0xFFE1E5EF, dp(16)));
+        content.addView(promptInput, new LinearLayout.LayoutParams(-1, dp(125)));
 
-        Button plan = button("حلّل الفكرة وأنشئ خطة المشاهد");
-        plan.setOnClickListener(v -> createPlan());
-        content.addView(plan, matchWrap());
+        Button makePlan = actionButton("إنشاء خطة المشاهد", 0xFF5B45D6);
+        makePlan.setOnClickListener(v -> createPlan());
+        content.addView(makePlan, buttonParams());
 
-        addSection(content, "2 — جهّز الصور والفيديوهات");
-        Button chooseMedia = button("اختيار الصور والفيديوهات من الهاتف");
-        chooseMedia.setOnClickListener(v -> chooseMedia());
-        content.addView(chooseMedia, matchWrap());
+        addSection(content, "ملفات مشروعك");
+        LinearLayout mediaCard = card();
+        TextView mediaTitle = text("الوسائط والصور والفيديو", 16, 0xFF202842, true);
+        mediaCard.addView(mediaTitle, matchWrap());
+        mediaView = text("لم تتم إضافة وسائط بعد. يمكنك الاختيار من الهاتف أو مشاركة تصميم من Canva إلى MAKERR.", 13, 0xFF647087, false);
+        mediaView.setPadding(0, dp(7), 0, dp(8));
+        mediaCard.addView(mediaView, matchWrap());
+        Button pick = actionButton("اختيار صور وفيديوهات من الهاتف", 0xFF27345B);
+        pick.setOnClickListener(v -> chooseMedia());
+        mediaCard.addView(pick, buttonParams());
+        Button shareImport = actionButton("إرشادات الاستيراد من Canva", 0xFF27345B);
+        shareImport.setOnClickListener(v -> Toast.makeText(this, "في Canva اختر مشاركة أو تنزيل، ثم مشاركة إلى MAKERR. سيستقبل التطبيق الملفات التي يرسلها Canva مثل الصور أو الفيديو أو PDF؛ لا يمكن تحويلها تلقائياً إلى مشروع Canva قابل للتحرير.", Toast.LENGTH_LONG).show());
+        mediaCard.addView(shareImport, buttonParams());
+        content.addView(mediaCard, matchWrap());
 
-        mediaView = new TextView(this);
-        mediaView.setText("لم تختر وسائط بعد.");
-        mediaView.setTextColor(0xFF475569);
-        mediaView.setTextSize(14);
-        mediaView.setPadding(0, dp(6), 0, dp(8));
-        content.addView(mediaView, matchWrap());
+        addSection(content, "مساعدات التطبيقات");
+        LinearLayout apps = card();
+        addAppRow(apps, "Canva", "القوالب والتصميم", "فتح Canva", this::openCanvaTemplates);
+        addDivider(apps);
+        addAppRow(apps, "CapCut", "تركيب المقاطع والصوت والتصدير", "فتح CapCut", this::openCapCut);
+        addDivider(apps);
+        addAppRow(apps, "Alight Motion", "الحركة والمؤثرات", "فتح Alight Motion", this::openAlightMotion);
+        addDivider(apps);
+        addAppRow(apps, "Gemini", "المساعدة في كتابة المحتوى", "فتح مساعد Gemini", this::launchGeminiTest);
+        content.addView(apps, matchWrap());
 
-        addSection(content, "3 — قوالب Canva والتصاميم");
-        Button canvaSetup = button("تفعيل مساعد Canva");
-        canvaSetup.setOnClickListener(v -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
-        content.addView(canvaSetup, matchWrap());
-        Button canvaTemplates = button("فتح مكتبة قوالب Canva");
-        canvaTemplates.setOnClickListener(v -> openCanvaTemplates());
-        content.addView(canvaTemplates, matchWrap());
-
-        addSection(content, "4 — الحركة والمؤثرات عبر Alight Motion");
-        Button alightSetup = button("تفعيل مساعد Alight Motion");
-        alightSetup.setOnClickListener(v -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
-        content.addView(alightSetup, matchWrap());
-        Button alightOpen = button("فتح Alight Motion");
-        alightOpen.setOnClickListener(v -> openAlightMotion());
-        content.addView(alightOpen, matchWrap());
-
-        addSection(content, "5 — ربط Gemini الذكي");
-        Button geminiSetup = button("تفعيل مساعد Gemini");
-        geminiSetup.setOnClickListener(v -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
-        content.addView(geminiSetup, matchWrap());
-        Button geminiTest = button("اختبار Gemini — إرسال طلب تجريبي");
-        geminiTest.setOnClickListener(v -> launchGeminiTest());
-        content.addView(geminiTest, matchWrap());
-
-        addSection(content, "6 — افتح CapCut ونفّذ المونتاج");
-        Button accessibility = button("إعداد مساعد CapCut");
+        Button accessibility = actionButton("إعداد أذونات المساعدات", 0xFF6B7280);
         accessibility.setOnClickListener(v -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
-        content.addView(accessibility, matchWrap());
-
-        Button openTemplates = button("فتح CapCut لاختيار قالب عام");
-        openTemplates.setOnClickListener(v -> openCapCut());
-        content.addView(openTemplates, matchWrap());
-
-        Button copy = button("نسخ خطة المشاهد");
-        copy.setOnClickListener(v -> copyPlan());
-        content.addView(copy, matchWrap());
+        content.addView(accessibility, buttonParams());
 
         addSection(content, "خطة المونتاج");
-        planView = new TextView(this);
-        planView.setText("ستظهر هنا المشاهد والتوقيتات والنصوص المقترحة بعد تحليل الفكرة.");
-        planView.setTextSize(14);
-        planView.setTextColor(0xFF172033);
-        planView.setBackgroundColor(0xFFFFFFFF);
-        planView.setPadding(pad, pad, pad, pad);
-        content.addView(planView, matchWrap());
+        planContainer = new LinearLayout(this);
+        planContainer.setOrientation(LinearLayout.VERTICAL);
+        planContainer.setPadding(dp(14), dp(14), dp(14), dp(14));
+        planContainer.setBackground(rounded(0xFFFFFFFF, 0xFFE1E5EF, dp(18)));
+        planView = text("بعد كتابة الفكرة اضغط «إنشاء خطة المشاهد» لعرض ترتيب المشاهد والتوقيتات والنصوص المقترحة.", 14, 0xFF566176, false);
+        planContainer.addView(planView, matchWrap());
+        content.addView(planContainer, matchWrap());
 
-        status = new TextView(this);
-        status.setTextSize(13);
-        status.setTextColor(0xFF475569);
-        status.setPadding(0, dp(16), 0, dp(8));
+        Button copy = actionButton("نسخ خطة المشاهد", 0xFF27345B);
+        copy.setOnClickListener(v -> copyPlan());
+        content.addView(copy, buttonParams());
+        Button send = actionButton("مشاركة الخطة والوسائط إلى تطبيق مونتاج", 0xFF5B45D6);
+        send.setOnClickListener(v -> shareProject());
+        content.addView(send, buttonParams());
+
+        status = text("جاهز لإنشاء مشروعك", 12, 0xFF647087, false);
+        status.setGravity(Gravity.CENTER);
+        status.setPadding(0, dp(15), 0, dp(8));
         content.addView(status, matchWrap());
-        updateStatus();
 
-        TextView note = new TextView(this);
-        note.setText("ملاحظة: ربط Gemini تجريبي ويعتمد على عناصر واجهته؛ قد يحتاج إرسال الطلب أو نسخ الرد يدوياً إذا تغيّر تصميم التطبيق أو منع الوصول إلى النص. لا يتم رفع ملفات الوسائط تلقائياً ولا تصدير فيديو دون موافقتك.");
-        note.setTextSize(12);
-        note.setTextColor(0xFF64748B);
-        content.addView(note, matchWrap());
+        TextView footer = text("MAKERR لا يرفع ملفاتك تلقائياً. افتح التطبيق المطلوب وراجع الملفات قبل المشاركة أو التصدير. بعض خطوات Canva وCapCut وAlight Motion تتم داخل تطبيقاتها.", 11, 0xFF8790A1, false);
+        footer.setGravity(Gravity.CENTER);
+        footer.setPadding(dp(8), dp(6), dp(8), dp(6));
+        content.addView(footer, matchWrap());
 
-        root.addView(scroll, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+        root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
         setContentView(root);
+        updateStatus();
     }
 
-
-    private void launchGeminiTest() {
-        String request = promptInput.getText().toString().trim();
-        if (request.isEmpty()) request = "أجب بالعربية باختصار: اكتب فكرة فيديو تعليمية من ثلاثة مشاهد.";
-        getSharedPreferences("gemini_bridge", MODE_PRIVATE).edit()
-                .putString("pending_request", request).putString("state", "starting").putString("response", "")
-                .putLong("request_token", System.currentTimeMillis()).apply();
-        Intent launch = getPackageManager().getLaunchIntentForPackage("com.google.android.apps.bard");
-        if (launch == null) {
-            Toast.makeText(this, "لم يتم العثور على تطبيق Gemini. ثبّته أو حدّثه أولاً.", Toast.LENGTH_LONG).show();
-            return;
-        }
-        try {
-            startActivity(launch);
-            status.setText("Gemini: تم فتح التطبيق. ينتظر MAKERR ظهور حقل الكتابة لإدخال الطلب.");
-        } catch (Exception ex) {
-            Toast.makeText(this, "تعذر فتح Gemini: " + ex.getMessage(), Toast.LENGTH_LONG).show();
-        }
-    }
-
-    private void refreshGeminiResult() {
-        if (status == null) return;
-        android.content.SharedPreferences prefs = getSharedPreferences("gemini_bridge", MODE_PRIVATE);
-        String state = prefs.getString("state", "idle");
-        String response = prefs.getString("response", "");
-        String label;
-        switch (state) {
-            case "opened_waiting_input": label = "Gemini مفتوح؛ لم يتم العثور على حقل الكتابة بعد."; break;
-            case "request_inserted": label = "تم إدخال الطلب في Gemini؛ يجري البحث عن زر الإرسال."; break;
-            case "request_sent_waiting_response": label = "تم إرسال الطلب؛ ننتظر اكتمال رد Gemini."; break;
-            case "response_candidate":
-                label = "تم التقاط نص ظاهر من Gemini (مرشح للمراجعة):";
-                if (!response.isEmpty()) planView.setText(response);
-                break;
-            case "input_not_accessible": label = "تعذر الوصول إلى حقل الكتابة. أكمل الإرسال يدوياً داخل Gemini."; break;
-            case "interrupted": label = "توقفت خدمة Gemini بواسطة النظام."; break;
-            default: label = "حالة Gemini: " + state;
-        }
-        status.setText(label);
+    private void addAppRow(LinearLayout parent, String name, String detail, String buttonText, Runnable action) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout info = new LinearLayout(this);
+        info.setOrientation(LinearLayout.VERTICAL);
+        TextView title = text(name, 15, 0xFF202842, true);
+        TextView sub = text(detail, 12, 0xFF788297, false);
+        info.addView(title, matchWrap());
+        info.addView(sub, matchWrap());
+        row.addView(info, new LinearLayout.LayoutParams(0, -2, 1));
+        Button open = actionButton(buttonText, 0xFF27345B);
+        open.setTextSize(11);
+        open.setOnClickListener(v -> action.run());
+        row.addView(open, new LinearLayout.LayoutParams(dp(112), dp(44)));
+        parent.addView(row, matchWrap());
     }
 
     private void createPlan() {
         try {
             currentPlan = PromptPlanner.create(promptInput.getText().toString());
-            planView.setText(currentPlan.toReadableText());
-            Toast.makeText(this, "تم إنشاء الخطة محلياً", Toast.LENGTH_SHORT).show();
+            renderPlan(currentPlan);
+            Toast.makeText(this, "تم إنشاء خطة المشاهد على هاتفك", Toast.LENGTH_SHORT).show();
         } catch (IllegalArgumentException ex) {
             Toast.makeText(this, ex.getMessage(), Toast.LENGTH_SHORT).show();
         }
+    }
+
+    private void renderPlan(PromptPlanner.Plan plan) {
+        planContainer.removeAllViews();
+        TextView summary = text("المدة: " + plan.durationSeconds + " ثانية   •   المقاس: " + plan.format
+                + "\nالأسلوب: " + plan.mood + "   •   اللغة: " + plan.language, 13, 0xFF5B45D6, true);
+        summary.setPadding(0, 0, 0, dp(10));
+        planContainer.addView(summary, matchWrap());
+        for (PromptPlanner.Scene scene : plan.scenes) {
+            LinearLayout sceneCard = new LinearLayout(this);
+            sceneCard.setOrientation(LinearLayout.VERTICAL);
+            sceneCard.setPadding(dp(12), dp(10), dp(12), dp(10));
+            sceneCard.setBackground(rounded(0xFFF6F7FC, 0xFFE7E9F2, dp(13)));
+            TextView heading = text("المشهد " + scene.number + "  •  " + scene.startSeconds + "–" + scene.endSeconds + " ثانية", 14, 0xFF30256D, true);
+            sceneCard.addView(heading, matchWrap());
+            sceneCard.addView(text(scene.title, 13, 0xFF27324A, true), matchWrap());
+            sceneCard.addView(text("الصورة: " + scene.visual, 12, 0xFF59647A, false), matchWrap());
+            sceneCard.addView(text("النص: " + scene.text, 12, 0xFF59647A, false), matchWrap());
+            sceneCard.addView(text("الصوت: " + scene.audio, 12, 0xFF59647A, false), matchWrap());
+            LinearLayout.LayoutParams lp = matchWrap();
+            lp.bottomMargin = dp(9);
+            planContainer.addView(sceneCard, lp);
+        }
+        TextView prompt = text("الفكرة الأصلية: " + plan.originalPrompt, 12, 0xFF7B8496, false);
+        planContainer.addView(prompt, matchWrap());
+        planView = summary;
     }
 
     private void chooseMedia() {
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         intent.setType("*/*");
-        intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"image/*", "video/*"});
+        intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"image/*", "video/*", "application/pdf"});
         intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
         intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
         startActivityForResult(intent, PICK_MEDIA);
@@ -233,62 +234,128 @@ public class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode != PICK_MEDIA || resultCode != RESULT_OK || data == null) return;
-        selectedMedia.clear();
-        try {
-            if (data.getClipData() != null) {
-                ClipData clip = data.getClipData();
-                for (int i = 0; i < clip.getItemCount(); i++) addSelectedUri(clip.getItemAt(i).getUri(), data);
-            } else if (data.getData() != null) {
-                addSelectedUri(data.getData(), data);
-            }
-        } catch (Exception ignored) { }
-        mediaView.setText("تم اختيار " + selectedMedia.size() + " ملف/ملفات. ستظل الملفات على هاتفك.");
+        if (requestCode == PICK_MEDIA && resultCode == RESULT_OK && data != null) {
+            addUrisFromIntent(data);
+            refreshMediaLabel();
+        }
     }
 
-    private void addSelectedUri(Uri uri, Intent data) {
-        if (uri == null) return;
+    private void handleIncomingShare(Intent intent) {
+        if (intent == null) return;
+        String action = intent.getAction();
+        if (Intent.ACTION_SEND.equals(action) || Intent.ACTION_SEND_MULTIPLE.equals(action)) {
+            addUrisFromIntent(intent);
+            refreshMediaLabel();
+            if (!selectedMedia.isEmpty()) Toast.makeText(this, "استقبل MAKERR الملفات المشتركة. يمكنك مراجعتها ثم مشاركتها إلى تطبيق المونتاج.", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private void addUrisFromIntent(Intent data) {
+        if (data == null) return;
+        try {
+            ClipData clip = data.getClipData();
+            if (clip != null) {
+                for (int i = 0; i < clip.getItemCount(); i++) addUri(clip.getItemAt(i).getUri(), data);
+            }
+            Uri one = data.getParcelableExtra(Intent.EXTRA_STREAM);
+            if (one == null) one = data.getData();
+            addUri(one, data);
+            ArrayList<Uri> many = data.getParcelableArrayListExtra(Intent.EXTRA_STREAM);
+            if (many != null) for (Uri uri : many) addUri(uri, data);
+        } catch (Exception ignored) { }
+    }
+
+    private void addUri(Uri uri, Intent source) {
+        if (uri == null || selectedMedia.contains(uri)) return;
         selectedMedia.add(uri);
         try {
-            getContentResolver().takePersistableUriPermission(uri,
-                    data.getFlags() & (Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION));
-        } catch (SecurityException ignored) { }
+            int flags = source.getFlags() & (Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+            getContentResolver().takePersistableUriPermission(uri, flags);
+        } catch (Exception ignored) { }
+    }
+
+    private void refreshMediaLabel() {
+        if (mediaView != null) mediaView.setText("الملفات المضافة: " + selectedMedia.size()
+                + "\nيمكنك مراجعتها ومشاركتها إلى CapCut أو تطبيق آخر. لا يتم رفعها إلى الإنترنت.");
+    }
+
+    private void shareProject() {
+        if (currentPlan == null) {
+            Toast.makeText(this, "أنشئ خطة المشاهد أولاً.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (selectedMedia.isEmpty()) {
+            Intent textIntent = new Intent(Intent.ACTION_SEND);
+            textIntent.setType("text/plain");
+            textIntent.putExtra(Intent.EXTRA_TEXT, currentPlan.toReadableText());
+            startActivity(Intent.createChooser(textIntent, "مشاركة خطة MAKERR"));
+            return;
+        }
+        try {
+            Intent share = new Intent(Intent.ACTION_SEND_MULTIPLE);
+            share.setType("*/*");
+            share.putParcelableArrayListExtra(Intent.EXTRA_STREAM, new ArrayList<>(selectedMedia));
+            share.putExtra(Intent.EXTRA_TEXT, currentPlan.toReadableText());
+            share.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            startActivity(Intent.createChooser(share, "اختر تطبيق المونتاج"));
+        } catch (Exception ex) {
+            Toast.makeText(this, "تعذرت مشاركة الملفات: " + ex.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void launchGeminiTest() {
+        String request = promptInput.getText().toString().trim();
+        if (request.isEmpty()) request = "أجب بالعربية: اقترح فكرة فيديو قصيرة من ثلاثة مشاهد.";
+        getSharedPreferences("gemini_bridge", MODE_PRIVATE).edit()
+                .putString("pending_request", request).putString("state", "starting").putString("response", "")
+                .putLong("request_token", System.currentTimeMillis()).apply();
+        Intent launch = getPackageManager().getLaunchIntentForPackage("com.google.android.apps.bard");
+        if (launch == null) {
+            Toast.makeText(this, "لم يتم العثور على تطبيق Gemini. ثبّته أولاً.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        try {
+            startActivity(launch);
+            status.setText("تم فتح Gemini. قد يحتاج إدخال الطلب أو الإرسال يدوياً حسب إصدار التطبيق.");
+        } catch (Exception ex) {
+            Toast.makeText(this, "تعذر فتح Gemini: " + ex.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void refreshGeminiResult() {
+        if (status == null) return;
+        String state = getSharedPreferences("gemini_bridge", MODE_PRIVATE).getString("state", "idle");
+        String response = getSharedPreferences("gemini_bridge", MODE_PRIVATE).getString("response", "");
+        if ("response_candidate".equals(state) && response.length() > 0) {
+            planContainer.removeAllViews();
+            planContainer.addView(text("رد Gemini للمراجعة", 15, 0xFF30256D, true), matchWrap());
+            planContainer.addView(text(response, 13, 0xFF27324A, false), matchWrap());
+            status.setText("وصل نص من Gemini؛ راجعه قبل استخدامه.");
+        } else status.setText("حالة Gemini: " + state);
     }
 
     private void openCanvaTemplates() {
+        Intent app = getPackageManager().getLaunchIntentForPackage("com.canva.editor");
         try {
-            Intent app = getPackageManager().getLaunchIntentForPackage("com.canva.editor");
-            if (app != null) {
-                app.putExtra("template_category", "video");
-                startActivity(app);
-            } else {
-                Intent web = new Intent(Intent.ACTION_VIEW, Uri.parse("https://www.canva.com/templates/"));
-                startActivity(web);
-            }
-            Toast.makeText(this, "اختر قالب الفيديو من Canva ثم احفظه أو شاركه إلى MAKERR/CapCut.", Toast.LENGTH_LONG).show();
+            if (app != null) startActivity(app);
+            else startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://www.canva.com/templates/")));
         } catch (Exception ex) {
             Toast.makeText(this, "تعذر فتح Canva: " + ex.getMessage(), Toast.LENGTH_LONG).show();
         }
     }
 
-    private void openAlightMotion() {
-        Intent launch = getPackageManager().getLaunchIntentForPackage("com.alightcreative.motion");
-        if (launch == null) {
-            Toast.makeText(this, "لم يتم العثور على Alight Motion. ثبّته أولاً.", Toast.LENGTH_LONG).show();
-            return;
-        }
-        try { startActivity(launch); }
-        catch (Exception ex) { Toast.makeText(this, "تعذر فتح Alight Motion: " + ex.getMessage(), Toast.LENGTH_LONG).show(); }
-    }
-
     private void openCapCut() {
         Intent launch = getPackageManager().getLaunchIntentForPackage("com.lemon.lvoverseas");
         if (launch == null) launch = getPackageManager().getLaunchIntentForPackage("com.lemon.lvoverseas.huawei");
-        if (launch == null) {
-            Toast.makeText(this, "لم يتم العثور على CapCut. تأكد من تثبيته.", Toast.LENGTH_LONG).show();
-        } else {
-            startActivity(launch);
-        }
+        if (launch == null) Toast.makeText(this, "ثبّت CapCut أولاً.", Toast.LENGTH_LONG).show();
+        else try { startActivity(launch); } catch (Exception ex) { Toast.makeText(this, "تعذر فتح CapCut.", Toast.LENGTH_SHORT).show(); }
+    }
+
+    private void openAlightMotion() {
+        Intent launch = getPackageManager().getLaunchIntentForPackage("com.alightcreative.motion");
+        if (launch == null) Toast.makeText(this, "ثبّت Alight Motion أولاً.", Toast.LENGTH_LONG).show();
+        else try { startActivity(launch); } catch (Exception ex) { Toast.makeText(this, "تعذر فتح Alight Motion.", Toast.LENGTH_SHORT).show(); }
     }
 
     private void copyPlan() {
@@ -297,43 +364,80 @@ public class MainActivity extends Activity {
             return;
         }
         ClipboardManager clipboard = (ClipboardManager)getSystemService(Context.CLIPBOARD_SERVICE);
-        clipboard.setPrimaryClip(ClipData.newPlainText("AI Video Studio plan", currentPlan.toReadableText()));
+        clipboard.setPrimaryClip(ClipData.newPlainText("MAKERR plan", currentPlan.toReadableText()));
         Toast.makeText(this, "تم نسخ الخطة", Toast.LENGTH_SHORT).show();
     }
 
     private void updateStatus() {
-        boolean enabled = false;
-        AccessibilityManager manager = (AccessibilityManager)getSystemService(ACCESSIBILITY_SERVICE);
-        if (manager != null) {
-            String target = getPackageName() + "/" + CapCutAutomationService.class.getName();
-            for (android.accessibilityservice.AccessibilityServiceInfo info :
-                    manager.getEnabledAccessibilityServiceList(android.accessibilityservice.AccessibilityServiceInfo.FEEDBACK_ALL_MASK)) {
-                if (info.getId() != null && info.getId().equalsIgnoreCase(target)) enabled = true;
-            }
-        }
-        status.setText(enabled
-                ? "حالة المساعد: خدمة إمكانية الوصول مفعّلة."
-                : "حالة المساعد: غير مفعّلة. يمكنك تفعيلها من الزر أعلاه.");
+        if (status != null) status.setText("جاهز • تتم معالجة الخطة محلياً على الهاتف");
     }
 
-    private void addSection(LinearLayout parent, String text) {
-        TextView heading = new TextView(this);
-        heading.setText(text);
-        heading.setTextSize(17);
-        heading.setTextColor(0xFF1D4ED8);
-        heading.setPadding(0, dp(20), 0, dp(8));
+    private void addSection(LinearLayout parent, String label) {
+        TextView heading = text(label, 18, 0xFF202842, true);
+        heading.setPadding(dp(2), dp(20), dp(2), dp(9));
         parent.addView(heading, matchWrap());
     }
 
-    private Button button(String text) {
+    private LinearLayout card() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(14), dp(14), dp(14), dp(14));
+        box.setBackground(rounded(0xFFFFFFFF, 0xFFE4E7EF, dp(18)));
+        return box;
+    }
+
+    private void addDivider(LinearLayout parent) {
+        View line = new View(this);
+        line.setBackgroundColor(0xFFE9EBF2);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(1));
+        lp.topMargin = dp(9); lp.bottomMargin = dp(9);
+        parent.addView(line, lp);
+    }
+
+    private TextView text(String value, int size, int color, boolean bold) {
+        TextView t = new TextView(this);
+        t.setText(value);
+        t.setTextSize(size);
+        t.setTextColor(color);
+        if (bold) t.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        t.setGravity(Gravity.RIGHT);
+        return t;
+    }
+
+    private Button actionButton(String label, int color) {
         Button b = new Button(this);
-        b.setText(text);
+        b.setText(label);
+        b.setTextSize(14);
+        b.setAllCaps(false);
+        b.setTextColor(0xFFFFFFFF);
+        b.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        b.setBackground(rounded(color, color, dp(14)));
+        b.setPadding(dp(10), 0, dp(10), 0);
         return b;
     }
 
+    private LinearLayout.LayoutParams buttonParams() {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(50));
+        lp.topMargin = dp(8);
+        return lp;
+    }
+
+    private GradientDrawable rounded(int color, int stroke, int radius) {
+        GradientDrawable d = new GradientDrawable();
+        d.setColor(color);
+        d.setCornerRadius(radius);
+        d.setStroke(dp(1), stroke);
+        return d;
+    }
+
+    private GradientDrawable gradient(int start, int end, int radius) {
+        GradientDrawable d = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{start, end});
+        d.setCornerRadius(radius);
+        return d;
+    }
+
     private LinearLayout.LayoutParams matchWrap() {
-        return new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        return new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
     }
 
     private int dp(int value) {
