@@ -150,7 +150,7 @@ public class MainActivity extends Activity {
         addDivider(apps);
         addAppRow(apps, "CapCut", "تركيب المقاطع والصوت والتصدير", "فتح CapCut", this::openCapCut);
         addDivider(apps);
-        addAppRow(apps, "Alight Motion", "الحركة والمؤثرات", "فتح Alight Motion", this::openAlightMotion);
+        addAppRow(apps, "AfterMotionZ+", "الحركة والمؤثرات", "فتح AfterMotionZ+", this::openAlightMotion);
         addDivider(apps);
         addAppRow(apps, "Gemini", "المساعدة في كتابة المحتوى", "فتح مساعد Gemini", this::launchGeminiTest);
         content.addView(apps, matchWrap());
@@ -193,7 +193,7 @@ public class MainActivity extends Activity {
         status.setPadding(0, dp(15), 0, dp(8));
         content.addView(status, matchWrap());
 
-        TextView footer = text("MAKERR لا يرفع ملفاتك تلقائياً. افتح التطبيق المطلوب وراجع الملفات قبل المشاركة أو التصدير. بعض خطوات Canva وCapCut وAlight Motion تتم داخل تطبيقاتها.", 11, 0xFF8790A1, false);
+        TextView footer = text("MAKERR لا يرفع ملفاتك تلقائياً. افتح التطبيق المطلوب وراجع الملفات قبل المشاركة أو التصدير. بعض خطوات Canva وCapCut وAfterMotionZ+ تتم داخل تطبيقاتها.", 11, 0xFF8790A1, false);
         footer.setGravity(Gravity.CENTER);
         footer.setPadding(dp(8), dp(6), dp(8), dp(6));
         content.addView(footer, matchWrap());
