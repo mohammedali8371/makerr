@@ -1,20 +1,75 @@
 package com.aivideostudio;
 
 import android.accessibilityservice.AccessibilityService;
+import android.os.Bundle;
 import android.util.Log;
 import android.view.accessibility.AccessibilityEvent;
+import android.view.accessibility.AccessibilityNodeInfo;
+import android.widget.Toast;
 
-/** Observes Canva while it is in the foreground; it does not bypass login, paywalls, or export controls. */
+/** Guided Canva UI automation started explicitly by the user in MAKERR. */
 public class CanvaAutomationService extends AccessibilityService {
     private static final String TAG = "MAKERR_CANVA";
+    private long lastActionAt;
+
     @Override public void onAccessibilityEvent(AccessibilityEvent event) {
-        if (event == null || event.getPackageName() == null) return;
-        String pkg = event.getPackageName().toString();
-        if (pkg.equals("com.canva.editor")) {
-            Log.d(TAG, "Canva UI event: " + event.getEventType());
+        if (event == null || event.getPackageName() == null
+                || !"com.canva.editor".contentEquals(event.getPackageName())) return;
+        if (!getSharedPreferences("makerr_automation", MODE_PRIVATE).getBoolean("running", false)) return;
+        String phase = getSharedPreferences("makerr_automation", MODE_PRIVATE).getString("phase", "");
+        if (!"CANVA_TEMPLATES".equals(phase) && !"CANVA_SEARCH".equals(phase)) return;
+        if (System.currentTimeMillis() - lastActionAt < 900) return;
+        AccessibilityNodeInfo root = getRootInActiveWindow();
+        if (root == null) return;
+        try {
+            if ("CANVA_TEMPLATES".equals(phase)) {
+                AccessibilityNodeInfo target = findLabel(root, new String[]{"Templates", "قوالب", "قوالب التصميم"});
+                if (target != null && target.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+                    lastActionAt = System.currentTimeMillis();
+                    getSharedPreferences("makerr_automation", MODE_PRIVATE).edit()
+                            .putString("phase", "CANVA_SEARCH")
+                            .putString("status", "تم فتح القوالب؛ جاري إدخال فكرة البحث").apply();
+                    Toast.makeText(this, "فتح MAKERR قسم القوالب في Canva.", Toast.LENGTH_SHORT).show();
+                }
+            } else {
+                AccessibilityNodeInfo field = findSearchField(root);
+                if (field != null) {
+                    String prompt = getSharedPreferences("makerr_automation", MODE_PRIVATE).getString("prompt", "");
+                    Bundle args = new Bundle();
+                    args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, prompt);
+                    if (field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) {
+                        lastActionAt = System.currentTimeMillis();
+                        getSharedPreferences("makerr_automation", MODE_PRIVATE).edit()
+                                .putString("phase", "CANVA_REVIEW_TEMPLATE_RESULTS")
+                                .putString("status", "أدخل MAKERR فكرة الفيديو في بحث Canva؛ راجع النتائج واختر القالب").apply();
+                        Toast.makeText(this, "أدخل MAKERR فكرة الفيديو في بحث Canva. راجع النتائج واختر القالب المناسب.", Toast.LENGTH_LONG).show();
+                    }
+                }
+            }
+        } catch (Exception ex) { Log.w(TAG, "Canva automation step failed", ex); }
+        finally { root.recycle(); }
+    }
+
+    private AccessibilityNodeInfo findLabel(AccessibilityNodeInfo root, String[] labels) {
+        for (String label : labels) for (AccessibilityNodeInfo node : root.findAccessibilityNodeInfosByText(label)) {
+            if (node == null || !node.isVisibleToUser() || !node.isEnabled()) continue;
+            if (node.isClickable()) return node;
+            AccessibilityNodeInfo parent = node.getParent();
+            if (parent != null && parent.isVisibleToUser() && parent.isEnabled() && parent.isClickable()) return parent;
         }
+        return null;
     }
-    @Override public void onInterrupt() {
-        Log.i(TAG, "Canva assistant interrupted by Android.");
+
+    private AccessibilityNodeInfo findSearchField(AccessibilityNodeInfo node) {
+        if (node == null) return null;
+        if (node.isVisibleToUser() && node.isEnabled()
+                && (node.isEditable() || "android.widget.EditText".contentEquals(node.getClassName()))) return node;
+        for (int i=0; i<node.getChildCount(); i++) {
+            AccessibilityNodeInfo found = findSearchField(node.getChild(i));
+            if (found != null) return found;
+        }
+        return null;
     }
+
+    @Override public void onInterrupt() { Log.i(TAG, "Canva assistant interrupted by Android."); }
 }
