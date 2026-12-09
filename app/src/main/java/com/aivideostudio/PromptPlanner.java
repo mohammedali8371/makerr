@@ -49,7 +49,7 @@ public final class PromptPlanner {
 
         public String toReadableText() {
             StringBuilder out = new StringBuilder();
-            out.append("خطة المونتاج — AI Video Studio\n");
+            out.append("خطة المونتاج — MAKERR AI\n");
             out.append("المدة: ").append(durationSeconds).append(" ثانية | المقاس: ").append(format).append("\n");
             out.append("الأسلوب: ").append(mood).append(" | اللغة: ").append(language).append("\n\n");
             for (Scene s : scenes) {
@@ -57,7 +57,8 @@ public final class PromptPlanner {
                    .append("–").append(s.endSeconds).append(" ثانية)\n");
                 out.append("الصورة: ").append(s.visual).append("\n");
                 out.append("النص: ").append(s.text).append("\n");
-                out.append("الصوت: ").append(s.audio).append("\n\n");
+                out.append("الصوت: ").append(s.audio).append("\n");
+                out.append("وصف توليد الصورة: ").append(s.imagePrompt).append("\n\n");
             }
             out.append("الوصف الأصلي: ").append(originalPrompt);
             return out.toString();
@@ -115,20 +116,20 @@ public final class PromptPlanner {
         StringBuilder out = new StringBuilder();
         int index = 1;
         for (Scene scene : plan.scenes) {
-            out.append(index++).append("\\n");
+            out.append(index++).append("\n");
             out.append(srtTime(scene.startSeconds)).append(" --> ")
-                    .append(srtTime(scene.endSeconds)).append("\\n");
-            out.append(scene.text).append("\\n\\n");
+                    .append(srtTime(scene.endSeconds)).append("\n");
+            out.append(scene.text).append("\n\n");
         }
         return out.toString();
     }
 
     public static String toImagePromptPack(Plan plan) {
-        StringBuilder out = new StringBuilder("MAKERR AI — أوصاف توليد صور المشاهد\\n\\n");
+        StringBuilder out = new StringBuilder("MAKERR AI — أوصاف توليد صور المشاهد\n\n");
         for (Scene scene : plan.scenes) {
             out.append("المشهد ").append(scene.number).append(" — ")
                     .append(scene.startSeconds).append(" إلى ").append(scene.endSeconds)
-                    .append(" ثانية\\n").append(scene.imagePrompt).append("\\n\\n");
+                    .append(" ثانية\n").append(scene.imagePrompt).append("\n\n");
         }
         return out.toString();
     }
