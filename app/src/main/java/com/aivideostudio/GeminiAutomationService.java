@@ -58,9 +58,15 @@ public class GeminiAutomationService extends AccessibilityService {
         }
 
         if (!requestInserted) {
-            AccessibilityNodeInfo input = findInput(getRootInActiveWindow());
+            AccessibilityNodeInfo root = getRootInActiveWindow();
+            if (root == null) {
+                setState("opened_waiting_input");
+                return;
+            }
+            AccessibilityNodeInfo input = findInput(root);
             if (input == null) {
                 setState("opened_waiting_input");
+                try { root.recycle(); } catch (Exception ignored) {}
                 return;
             }
             ClipboardManager clipboard = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
@@ -78,11 +84,14 @@ public class GeminiAutomationService extends AccessibilityService {
             } else {
                 setState("input_not_accessible");
             }
+            try { root.recycle(); } catch (Exception ignored) {}
             return;
         }
 
         if (!sendClicked) {
-            AccessibilityNodeInfo send = findSendButton(getRootInActiveWindow());
+            AccessibilityNodeInfo root = getRootInActiveWindow();
+            if (root == null) return;
+            AccessibilityNodeInfo send = findSendButton(root);
             if (send != null && send.isEnabled()) {
                 sendClicked = send.performAction(AccessibilityNodeInfo.ACTION_CLICK);
                 if (sendClicked) {
@@ -92,6 +101,7 @@ public class GeminiAutomationService extends AccessibilityService {
                     handler.postDelayed(captureRunnable, 1800L);
                 }
             }
+            try { root.recycle(); } catch (Exception ignored) {}
             return;
         }
 
