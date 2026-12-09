@@ -1,6 +1,9 @@
 package com.aivideostudio;
 
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.accessibilityservice.AccessibilityServiceInfo;
+import android.content.ComponentName;
 import android.content.BroadcastReceiver;
 import android.content.ClipData;
 import android.content.ClipboardManager;
@@ -15,6 +18,7 @@ import android.provider.Settings;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.Gravity;
+import android.view.accessibility.AccessibilityManager;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
@@ -36,7 +40,7 @@ public class MainActivity extends Activity {
     private static final int EXPORT_TEXT = 411;
     private String pendingExportText = null;
     private EditText promptInput;
-    private TextView status, planView, mediaView, geminiOutput;
+    private TextView status, planView, mediaView, geminiOutput, accessibilityStatus;
     private LinearLayout planContainer;
     private PromptPlanner.Plan currentPlan;
     private boolean restoringDraft = false;
@@ -74,6 +78,7 @@ public class MainActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         if (status != null) updateStatus();
+        refreshAccessibilityStatus();
     }
 
     private void buildScreen() {
@@ -168,9 +173,12 @@ public class MainActivity extends Activity {
         addAppRow(apps, "Gemini", "المساعدة في كتابة المحتوى", "فتح مساعد Gemini", this::launchGeminiTest);
         content.addView(apps, matchWrap());
 
-        Button accessibility = actionButton("إعداد أذونات المساعدات", 0xFF6B7280);
-        accessibility.setOnClickListener(v -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
+        Button accessibility = actionButton("تفعيل خدمات MAKERR", 0xFF6B7280);
+        accessibility.setOnClickListener(v -> showAccessibilitySetup());
         content.addView(accessibility, buttonParams());
+        accessibilityStatus = text("حالة الخدمات: جارٍ التحقق...", 13, 0xFF647087, false);
+        accessibilityStatus.setPadding(dp(10), dp(10), dp(10), dp(10));
+        content.addView(accessibilityStatus, matchWrap());
 
         addSection(content, "خطة المونتاج");
         planContainer = new LinearLayout(this);
@@ -500,6 +508,10 @@ public class MainActivity extends Activity {
     }
 
     private void launchGeminiTest() {
+        if (!isAccessibilityServiceEnabled(GeminiAutomationService.class)) {
+            showServiceRequired("Gemini");
+            return;
+        }
         String request = promptInput.getText().toString().trim();
         if (request.isEmpty()) request = "أجب بالعربية: اقترح فكرة فيديو قصيرة من ثلاثة مشاهد.";
         getSharedPreferences("gemini_bridge", MODE_PRIVATE).edit()
@@ -528,7 +540,72 @@ public class MainActivity extends Activity {
         } else status.setText("حالة Gemini: " + state);
     }
 
+ 
+    private void showAccessibilitySetup() {
+        String message = "لتشغيل مساعدات التطبيقات على Android 10:\n\n"
+                + "1) افتح خدمات إمكانية الوصول المثبتة.\n"
+                + "2) فعّل خدمات MAKERR التي تريد استخدامها واحدةً واحدةً:\n"
+                + "• مساعد Canva من MAKERR\n"
+                + "• مساعد CapCut من MAKERR\n"
+                + "• مساعد Gemini من MAKERR\n"
+                + "• مراقب Alight Motion من MAKERR\n\n"
+                + "3) وافق على رسالة النظام لكل خدمة، ثم ارجع إلى MAKERR.\n\n"
+                + "هذه الصلاحية تسمح للخدمة بقراءة عناصر الواجهة الظاهرة للتطبيق المحدد والتفاعل معها. لا تمنحها إلا إذا كنت تريد هذه الوظيفة. لا يستطيع MAKERR تفعيلها نيابةً عنك.";
+        new AlertDialog.Builder(this)
+                .setTitle("تفعيل خدمات المساعد")
+                .setMessage(message)
+                .setPositiveButton("فتح إعدادات إمكانية الوصول", (dialog, which) -> {
+                    try { startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)); }
+                    catch (Exception ex) { Toast.makeText(this, "افتح الإعدادات ثم إمكانية الوصول يدوياً.", Toast.LENGTH_LONG).show(); }
+                })
+                .setNegativeButton("لاحقاً", null)
+                .show();
+    }
+
+    private void showServiceRequired(String serviceName) {
+        new AlertDialog.Builder(this)
+                .setTitle("يلزم تفعيل خدمة " + serviceName)
+                .setMessage("لم يتم تفعيل خدمة MAKERR الخاصة بـ" + serviceName + " بعد. افتح إعدادات إمكانية الوصول وفعّل الخدمة، ثم ارجع واضغط الزر مرة أخرى.")
+                .setPositiveButton("فتح الإعدادات", (dialog, which) ->
+                        startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)))
+                .setNegativeButton("إلغاء", null)
+                .show();
+    }
+
+    private boolean isAccessibilityServiceEnabled(Class<?> serviceClass) {
+        AccessibilityManager manager = (AccessibilityManager) getSystemService(ACCESSIBILITY_SERVICE);
+        if (manager == null) return false;
+        for (AccessibilityServiceInfo info : manager.getEnabledAccessibilityServiceList(
+                AccessibilityServiceInfo.FEEDBACK_ALL_MASK)) {
+            if (info.getResolveInfo() == null || info.getResolveInfo().serviceInfo == null) continue;
+            ComponentName enabled = new ComponentName(
+                    info.getResolveInfo().serviceInfo.packageName,
+                    info.getResolveInfo().serviceInfo.name);
+            ComponentName expected = new ComponentName(this, serviceClass);
+            if (expected.equals(enabled)) return true;
+        }
+        return false;
+    }
+
+    private void refreshAccessibilityStatus() {
+        if (accessibilityStatus == null) return;
+        StringBuilder value = new StringBuilder("حالة خدمات MAKERR:\\n");
+        value.append(isAccessibilityServiceEnabled(CanvaAutomationService.class) ? "✓" : "○")
+                .append(" Canva  •  ");
+        value.append(isAccessibilityServiceEnabled(CapCutAutomationService.class) ? "✓" : "○")
+                .append(" CapCut  •  ");
+        value.append(isAccessibilityServiceEnabled(GeminiAutomationService.class) ? "✓" : "○")
+                .append(" Gemini  •  ");
+        value.append(isAccessibilityServiceEnabled(AlightMotionAutomationService.class) ? "✓" : "○")
+                .append(" Alight Motion");
+        accessibilityStatus.setText(value.toString());
+    }
+
     private void startProductionAssistant() {
+        if (!isAccessibilityServiceEnabled(CanvaAutomationService.class)) {
+            showServiceRequired("Canva");
+            return;
+        }
         String idea = promptInput == null ? "" : promptInput.getText().toString().trim();
         if (idea.isEmpty()) {
             Toast.makeText(this, "اكتب فكرة الفيديو أولاً.", Toast.LENGTH_LONG).show();
@@ -543,6 +620,10 @@ public class MainActivity extends Activity {
     }
 
     private void startCapCutAutomation() {
+        if (!isAccessibilityServiceEnabled(CapCutAutomationService.class)) {
+            showServiceRequired("CapCut");
+            return;
+        }
         getSharedPreferences("makerr_automation", MODE_PRIVATE).edit()
                 .putBoolean("running", true).putString("phase", "CAPCUT_NEW_PROJECT")
                 .putString("status", "جاري فتح مشروع جديد في CapCut").apply();
