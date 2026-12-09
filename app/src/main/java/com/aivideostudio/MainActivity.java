@@ -159,7 +159,8 @@ public class MainActivity extends Activity {
         String request = promptInput.getText().toString().trim();
         if (request.isEmpty()) request = "أجب بالعربية باختصار: اكتب فكرة فيديو تعليمية من ثلاثة مشاهد.";
         getSharedPreferences("gemini_bridge", MODE_PRIVATE).edit()
-                .putString("pending_request", request).putString("state", "starting").putString("response", "").apply();
+                .putString("pending_request", request).putString("state", "starting").putString("response", "")
+                .putLong("request_token", System.currentTimeMillis()).apply();
         Intent launch = getPackageManager().getLaunchIntentForPackage("com.google.android.apps.bard");
         if (launch == null) {
             Toast.makeText(this, "لم يتم العثور على تطبيق Gemini. ثبّته أو حدّثه أولاً.", Toast.LENGTH_LONG).show();
