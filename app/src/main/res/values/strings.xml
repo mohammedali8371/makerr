@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">AI Video Studio</string>
+    <string name="accessibility_service_name">مساعد CapCut</string>
+    <string name="accessibility_service_description">يسمح للمستخدم بتفعيل مساعد يتحكم في واجهة CapCut بعد موافقته الصريحة.</string>
+</resources>
