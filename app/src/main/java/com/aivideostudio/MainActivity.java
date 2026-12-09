@@ -1,25 +1,45 @@
 package com.aivideostudio;
 
 import android.app.Activity;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.ComponentName;
+import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.view.Gravity;
 import android.view.ViewGroup;
+import android.view.accessibility.AccessibilityManager;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.Toast;
+
+import java.util.ArrayList;
+import java.util.List;
 
 public class MainActivity extends Activity {
+    private static final int PICK_MEDIA = 410;
     private EditText promptInput;
     private TextView status;
+    private TextView planView;
+    private TextView mediaView;
+    private PromptPlanner.Plan currentPlan;
+    private final List<Uri> selectedMedia = new ArrayList<>();
 
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         buildScreen();
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        if (status != null) updateStatus();
     }
 
     private void buildScreen() {
@@ -27,7 +47,7 @@ public class MainActivity extends Activity {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(pad, pad, pad, pad);
-        root.setBackgroundColor(0xFFF4F5F8);
+        root.setBackgroundColor(0xFFF4F6FA);
 
         ScrollView scroll = new ScrollView(this);
         LinearLayout content = new LinearLayout(this);
@@ -39,72 +59,74 @@ public class MainActivity extends Activity {
         title.setTextSize(25);
         title.setTextColor(0xFF172554);
         title.setGravity(Gravity.CENTER);
-        title.setPadding(0, dp(20), 0, dp(8));
+        title.setPadding(0, dp(18), 0, dp(6));
         content.addView(title, matchWrap());
 
         TextView subtitle = new TextView(this);
-        subtitle.setText("مخرجك الذكي داخل CapCut");
-        subtitle.setTextSize(18);
+        subtitle.setText("مخرجك الذكي لمساعدتك في المونتاج على CapCut");
+        subtitle.setTextSize(16);
         subtitle.setTextColor(0xFF334155);
         subtitle.setGravity(Gravity.CENTER);
         content.addView(subtitle, matchWrap());
 
-        TextView promptLabel = new TextView(this);
-        promptLabel.setText("اكتب وصف الفيديو الذي تريد إنتاجه");
-        promptLabel.setTextSize(16);
-        promptLabel.setTextColor(0xFF111827);
-        promptLabel.setPadding(0, dp(26), 0, dp(8));
-        content.addView(promptLabel, matchWrap());
-
+        addSection(content, "1 — اكتب فكرة الفيديو");
         promptInput = new EditText(this);
-        promptInput.setHint("مثال: اصنع فيديو وثائقي عن العودة بالزمن، دقيقة واحدة، تعليق عربي وموسيقى غامضة...");
+        promptInput.setHint("مثال: فيديو وثائقي غامض عن العودة بالزمن، مدته دقيقة، عمودي 9:16، تعليق صوتي عربي...");
         promptInput.setTextSize(15);
         promptInput.setGravity(Gravity.TOP | Gravity.RIGHT);
-        promptInput.setMinLines(5);
+        promptInput.setMinLines(4);
         promptInput.setPadding(pad, pad, pad, pad);
         content.addView(promptInput, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(150)));
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(135)));
 
-        Button plan = new Button(this);
-        plan.setText("تحليل البرومبت وتجهيز خطة المشاهد");
-        plan.setOnClickListener(v -> {
-            String prompt = promptInput.getText().toString().trim();
-            if (prompt.isEmpty()) {
-                status.setText("اكتب وصف الفيديو أولاً.");
-            } else {
-                status.setText("تم حفظ وصفك محلياً. مرحلة تحليل البرومبت وتوليد خطة المشاهد قيد التطوير؛ لا يتم إرسال أي بيانات إلى خادم خارجي.");
-            }
-        });
+        Button plan = button("حلّل الفكرة وأنشئ خطة المشاهد");
+        plan.setOnClickListener(v -> createPlan());
         content.addView(plan, matchWrap());
 
-        Button accessibility = new Button(this);
-        accessibility.setText("تفعيل مساعد CapCut");
-        accessibility.setOnClickListener(v ->
-                startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
+        addSection(content, "2 — جهّز الصور والفيديوهات");
+        Button chooseMedia = button("اختيار الصور والفيديوهات من الهاتف");
+        chooseMedia.setOnClickListener(v -> chooseMedia());
+        content.addView(chooseMedia, matchWrap());
+
+        mediaView = new TextView(this);
+        mediaView.setText("لم تختر وسائط بعد.");
+        mediaView.setTextColor(0xFF475569);
+        mediaView.setTextSize(14);
+        mediaView.setPadding(0, dp(6), 0, dp(8));
+        content.addView(mediaView, matchWrap());
+
+        addSection(content, "3 — افتح CapCut ونفّذ المونتاج");
+        Button accessibility = button("إعداد مساعد CapCut");
+        accessibility.setOnClickListener(v -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
         content.addView(accessibility, matchWrap());
 
-        Button openCapCut = new Button(this);
-        openCapCut.setText("فتح CapCut");
-        openCapCut.setOnClickListener(v -> {
-            Intent launch = getPackageManager().getLaunchIntentForPackage("com.lemon.lvoverseas");
-            if (launch == null) {
-                status.setText("لم يتم العثور على CapCut. ثبّت التطبيق الرسمي أولاً.");
-            } else {
-                startActivity(launch);
-            }
-        });
-        content.addView(openCapCut, matchWrap());
+        Button openTemplates = button("فتح CapCut لاختيار قالب عام");
+        openTemplates.setOnClickListener(v -> openCapCut());
+        content.addView(openTemplates, matchWrap());
+
+        Button copy = button("نسخ خطة المشاهد");
+        copy.setOnClickListener(v -> copyPlan());
+        content.addView(copy, matchWrap());
+
+        addSection(content, "خطة المونتاج");
+        planView = new TextView(this);
+        planView.setText("ستظهر هنا المشاهد والتوقيتات والنصوص المقترحة بعد تحليل الفكرة.");
+        planView.setTextSize(14);
+        planView.setTextColor(0xFF172033);
+        planView.setBackgroundColor(0xFFFFFFFF);
+        planView.setPadding(pad, pad, pad, pad);
+        content.addView(planView, matchWrap());
 
         status = new TextView(this);
-        status.setText("الحالة: النسخة التأسيسية. لا يوجد اتصال API أو مفاتيح.");
-        status.setTextSize(14);
+        status.setTextSize(13);
         status.setTextColor(0xFF475569);
-        status.setPadding(0, dp(20), 0, dp(10));
+        status.setPadding(0, dp(16), 0, dp(8));
         content.addView(status, matchWrap());
+        updateStatus();
 
         TextView note = new TextView(this);
-        note.setText("مهم: المساعد لا ينفذ أي ضغطات داخل CapCut قبل تفعيل خدمة إمكانية الوصول من إعدادات الهاتف. لن يصدّر أو ينشر أي فيديو دون اختيارك.");
-        note.setTextSize(13);
+        note.setText("ملاحظة مهمة: هذه النسخة تنشئ خطة محلية فقط. اختيار القالب العام واستبدال المقاطع وإضافة الصوت والنصوص يتم يدوياً داخل CapCut حالياً. لا يوجد اتصال بخدمات خارجية، ولا يتم رفع ملفاتك أو تصدير فيديو تلقائياً.");
+        note.setTextSize(12);
         note.setTextColor(0xFF64748B);
         content.addView(note, matchWrap());
 
@@ -113,12 +135,106 @@ public class MainActivity extends Activity {
         setContentView(root);
     }
 
+    private void createPlan() {
+        try {
+            currentPlan = PromptPlanner.create(promptInput.getText().toString());
+            planView.setText(currentPlan.toReadableText());
+            Toast.makeText(this, "تم إنشاء الخطة محلياً", Toast.LENGTH_SHORT).show();
+        } catch (IllegalArgumentException ex) {
+            Toast.makeText(this, ex.getMessage(), Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void chooseMedia() {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("*/*");
+        intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"image/*", "video/*"});
+        intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        startActivityForResult(intent, PICK_MEDIA);
+    }
+
+    @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != PICK_MEDIA || resultCode != RESULT_OK || data == null) return;
+        selectedMedia.clear();
+        try {
+            if (data.getClipData() != null) {
+                ClipData clip = data.getClipData();
+                for (int i = 0; i < clip.getItemCount(); i++) addSelectedUri(clip.getItemAt(i).getUri(), data);
+            } else if (data.getData() != null) {
+                addSelectedUri(data.getData(), data);
+            }
+        } catch (Exception ignored) { }
+        mediaView.setText("تم اختيار " + selectedMedia.size() + " ملف/ملفات. ستظل الملفات على هاتفك.");
+    }
+
+    private void addSelectedUri(Uri uri, Intent data) {
+        if (uri == null) return;
+        selectedMedia.add(uri);
+        try {
+            getContentResolver().takePersistableUriPermission(uri,
+                    data.getFlags() & (Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION));
+        } catch (SecurityException ignored) { }
+    }
+
+    private void openCapCut() {
+        Intent launch = getPackageManager().getLaunchIntentForPackage("com.lemon.lvoverseas");
+        if (launch == null) launch = getPackageManager().getLaunchIntentForPackage("com.lemon.lvoverseas.huawei");
+        if (launch == null) {
+            Toast.makeText(this, "لم يتم العثور على CapCut. تأكد من تثبيته.", Toast.LENGTH_LONG).show();
+        } else {
+            startActivity(launch);
+        }
+    }
+
+    private void copyPlan() {
+        if (currentPlan == null) {
+            Toast.makeText(this, "أنشئ خطة المشاهد أولاً.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        ClipboardManager clipboard = (ClipboardManager)getSystemService(Context.CLIPBOARD_SERVICE);
+        clipboard.setPrimaryClip(ClipData.newPlainText("AI Video Studio plan", currentPlan.toReadableText()));
+        Toast.makeText(this, "تم نسخ الخطة", Toast.LENGTH_SHORT).show();
+    }
+
+    private void updateStatus() {
+        boolean enabled = false;
+        AccessibilityManager manager = (AccessibilityManager)getSystemService(ACCESSIBILITY_SERVICE);
+        if (manager != null) {
+            String target = getPackageName() + "/" + CapCutAutomationService.class.getName();
+            for (android.accessibilityservice.AccessibilityServiceInfo info :
+                    manager.getEnabledAccessibilityServiceList(android.accessibilityservice.AccessibilityServiceInfo.FEEDBACK_ALL_MASK)) {
+                if (info.getId() != null && info.getId().equalsIgnoreCase(target)) enabled = true;
+            }
+        }
+        status.setText(enabled
+                ? "حالة المساعد: خدمة إمكانية الوصول مفعّلة."
+                : "حالة المساعد: غير مفعّلة. يمكنك تفعيلها من الزر أعلاه.");
+    }
+
+    private void addSection(LinearLayout parent, String text) {
+        TextView heading = new TextView(this);
+        heading.setText(text);
+        heading.setTextSize(17);
+        heading.setTextColor(0xFF1D4ED8);
+        heading.setPadding(0, dp(20), 0, dp(8));
+        parent.addView(heading, matchWrap());
+    }
+
+    private Button button(String text) {
+        Button b = new Button(this);
+        b.setText(text);
+        return b;
+    }
+
     private LinearLayout.LayoutParams matchWrap() {
         return new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
     }
 
     private int dp(int value) {
-        return (int) (value * getResources().getDisplayMetrics().density + 0.5f);
+        return (int)(value * getResources().getDisplayMetrics().density + 0.5f);
     }
 }
