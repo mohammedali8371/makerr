@@ -1,7 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <queries>
-        <package android:name="com.alightcreative.motioo" />
+        <package android:name="com.canva.editor" />
+        <package android:name="com.lemon.lvoverseas" />
+        <package android:name="com.lemon.lvoverseas.huawei" />
+        <package android:name="com.alightcreative.motion" />
     </queries>
     <application
         android:allowBackup="true"
