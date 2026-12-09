@@ -137,6 +137,9 @@ public class MainActivity extends Activity {
         Button automate = actionButton("ابدأ مساعد الإنتاج التلقائي", 0xFF18845B);
         automate.setOnClickListener(v -> startProductionAssistant());
         content.addView(automate, buttonParams());
+        Button continueCanva = actionButton("تابع إلى Canva بعد رد الذكاء الاصطناعي", 0xFF5B45D6);
+        continueCanva.setOnClickListener(v -> startCanvaAfterAiReview());
+        content.addView(continueCanva, buttonParams());
         Button stopAutomation = actionButton("إيقاف الأتمتة", 0xFF9B3345);
         stopAutomation.setOnClickListener(v -> stopProductionAssistant());
         content.addView(stopAutomation, buttonParams());
@@ -602,6 +605,10 @@ public class MainActivity extends Activity {
     }
 
     private void startProductionAssistant() {
+        if (!isAccessibilityServiceEnabled(GeminiAutomationService.class)) {
+            showServiceRequired("Gemini");
+            return;
+        }
         if (!isAccessibilityServiceEnabled(CanvaAutomationService.class)) {
             showServiceRequired("Canva");
             return;
@@ -611,12 +618,57 @@ public class MainActivity extends Activity {
             Toast.makeText(this, "اكتب فكرة الفيديو أولاً.", Toast.LENGTH_LONG).show();
             return;
         }
+        Intent launch = getPackageManager().getLaunchIntentForPackage("com.google.android.apps.bard");
+        if (launch == null) {
+            Toast.makeText(this, "لم يتم العثور على تطبيق Gemini. ثبّته وسجّل الدخول أولاً.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        String aiRequest = "أنت مخطط إنتاج فيديو محترف. حلّل فكرة الفيديو التالية واكتب بالعربية خطة عملية مختصرة. "
+                + "ابدأ بسطر واحد بهذا التنسيق الحرفي: CANVA_SEARCH: ثم عبارة بحث قصيرة مناسبة للقوالب. "
+                + "بعده اكتب 4 إلى 6 مشاهد، ولكل مشهد: وصف بصري واقعي، نص الشاشة، التعليق الصوتي، والمؤثر الصوتي. "
+                + "اقترح أسلوباً بصرياً ومقاس الفيديو. لا تدّع أنك أنشأت أو حمّلت ملفات. الفكرة: " + idea;
         getSharedPreferences("makerr_automation", MODE_PRIVATE).edit()
-                .putString("phase", "CANVA_TEMPLATES").putString("prompt", idea)
-                .putBoolean("running", true).putString("status", "جاري فتح Canva للبحث عن قالب مناسب").apply();
+                .putString("original_prompt", idea).putString("phase", "GEMINI_ANALYSIS")
+                .putBoolean("running", true).putString("status", "إرسال الفكرة إلى Gemini لتحليلها").apply();
+        getSharedPreferences("gemini_bridge", MODE_PRIVATE).edit()
+                .putString("pending_request", aiRequest).putString("state", "starting")
+                .putString("response", "").putLong("request_token", System.currentTimeMillis()).apply();
+        try {
+            startActivity(launch);
+            if (status != null) status.setText("تم فتح Gemini؛ انتظر تحضير الخطة ثم ارجع إلى MAKERR.");
+            Toast.makeText(this, "يرسل MAKERR فكرتك إلى Gemini. بعد ظهور الرد ارجع واضغط متابعة Canva.", Toast.LENGTH_LONG).show();
+        } catch (Exception ex) {
+            getSharedPreferences("makerr_automation", MODE_PRIVATE).edit().putBoolean("running", false).apply();
+            Toast.makeText(this, "تعذر فتح Gemini: " + ex.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void startCanvaAfterAiReview() {
+        String aiState = getSharedPreferences("gemini_bridge", MODE_PRIVATE).getString("state", "idle");
+        String aiResponse = getSharedPreferences("gemini_bridge", MODE_PRIVATE).getString("response", "");
+        if (!"response_candidate".equals(aiState) || aiResponse.trim().length() < 40) {
+            Toast.makeText(this, "لم يصل رد مكتمل من Gemini بعد. افتح Gemini وانتظر الرد ثم ارجع.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        String original = getSharedPreferences("makerr_automation", MODE_PRIVATE)
+                .getString("original_prompt", promptInput == null ? "" : promptInput.getText().toString().trim());
+        String search = original;
+        for (String line : aiResponse.split("\\r?\\n")) {
+            String trimmed = line.trim();
+            int marker = trimmed.toUpperCase().indexOf("CANVA_SEARCH:");
+            if (marker >= 0) {
+                String candidate = trimmed.substring(marker + "CANVA_SEARCH:".length()).trim();
+                if (!candidate.isEmpty()) search = candidate;
+                break;
+            }
+        }
+        getSharedPreferences("makerr_automation", MODE_PRIVATE).edit()
+                .putString("prompt", search).putString("phase", "CANVA_TEMPLATES")
+                .putBoolean("running", true).putString("status", "تمت مراجعة رد Gemini؛ جاري فتح Canva بعبارة البحث المقترحة").apply();
+        if (promptInput != null) promptInput.setText(original);
         openCanvaTemplates();
-        if (status != null) status.setText("بدأ مساعد الإنتاج: Canva");
-        Toast.makeText(this, "تم بدء المساعد. اترك Canva مفتوحاً وتأكد من تفعيل خدمة MAKERR الخاصة بـ Canva.", Toast.LENGTH_LONG).show();
+        if (status != null) status.setText("خطة Gemini جاهزة للمراجعة؛ بدأ البحث في Canva.");
+        Toast.makeText(this, "تم استخدام عبارة البحث المقترحة من Gemini. اختر القالب المناسب بنفسك.", Toast.LENGTH_LONG).show();
     }
 
     private void startCapCutAutomation() {
