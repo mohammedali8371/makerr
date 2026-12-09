@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">MAKERR AI Video Studio</string>
-    <string name="accessibility_service_name">مساعد CapCut</string>
-    <string name="accessibility_service_description">يسمح للمستخدم بتفعيل مساعد يتحكم في واجهة CapCut بعد موافقته الصريحة.</string>
+    <string name="app_name">MAKERR AI</string>
+    <string name="accessibility_service_name">مساعد CapCut من MAKERR</string>
+    <string name="accessibility_service_description">خدمة مساعدة اختيارية لقراءة واجهة CapCut بعد موافقة المستخدم؛ لا تنفذ عمليات تصدير أو نشر تلقائية.</string>
     <string name="gemini_accessibility_service_name">مساعد Gemini من MAKERR</string>
-    <string name="gemini_accessibility_service_description">يتفاعل مع واجهة Gemini فقط أثناء فتحه، لإدخال الطلبات وقراءة النص الظاهر، بعد موافقة المستخدم.</string>
-    <string name="canva_accessibility_service_name">مساعد Canva من MAKERR</string>
-    <string name="canva_accessibility_service_description">يراقب واجهة Canva بعد تفعيل المستخدم للمساعدة في الانتقال بين القوالب والتصميم.</string>
-    <string name="alight_accessibility_service_name">مساعد Alight Motion من MAKERR</string>
-    <string name="alight_accessibility_service_description">يراقب واجهة Alight Motion بعد تفعيل المستخدم للمساعدة في الحركة والمؤثرات.</string>
+    <string name="gemini_accessibility_service_description">يساعد على إدخال طلب في واجهة Gemini وقراءة النص الظاهر عند تفعيل الخدمة؛ قد تختلف النتائج حسب إصدار التطبيق.</string>
+    <string name="canva_accessibility_service_name">مراقبة واجهة Canva من MAKERR</string>
+    <string name="canva_accessibility_service_description">يراقب أحداث واجهة Canva فقط؛ لا ينفذ تحريراً أو تصديراً تلقائياً.</string>
+    <string name="alight_accessibility_service_name">مراقبة واجهة Alight Motion من MAKERR</string>
+    <string name="alight_accessibility_service_description">يراقب أحداث واجهة Alight Motion فقط؛ لا ينفذ تحريراً أو مؤثرات تلقائياً.</string>
 </resources>
