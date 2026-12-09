@@ -32,6 +32,10 @@ public class GeminiAutomationService extends AccessibilityService {
     private long activeRequestToken = -1L;
     private boolean requestInserted = false;
     private boolean sendClicked = false;
+    private boolean responseCaptured = false;
+    private String lastSnapshot = "";
+    private int stableSnapshotCount = 0;
+    private long responseWaitStartedAt = 0L;
 
     @Override public void onAccessibilityEvent(AccessibilityEvent event) {
         if (event == null || event.getPackageName() == null) return;
@@ -46,6 +50,10 @@ public class GeminiAutomationService extends AccessibilityService {
             activeRequestToken = token;
             requestInserted = false;
             sendClicked = false;
+            responseCaptured = false;
+            lastSnapshot = "";
+            stableSnapshotCount = 0;
+            responseWaitStartedAt = 0L;
             handler.removeCallbacks(captureRunnable);
         }
 
@@ -77,7 +85,12 @@ public class GeminiAutomationService extends AccessibilityService {
             AccessibilityNodeInfo send = findSendButton(getRootInActiveWindow());
             if (send != null && send.isEnabled()) {
                 sendClicked = send.performAction(AccessibilityNodeInfo.ACTION_CLICK);
-                if (sendClicked) setState("request_sent_waiting_response");
+                if (sendClicked) {
+                    responseWaitStartedAt = System.currentTimeMillis();
+                    setState("request_sent_waiting_response");
+                    handler.removeCallbacks(captureRunnable);
+                    handler.postDelayed(captureRunnable, 1800L);
+                }
             }
             return;
         }
@@ -116,25 +129,59 @@ public class GeminiAutomationService extends AccessibilityService {
     }
 
     private void captureVisibleText() {
+        if (!sendClicked || responseCaptured) return;
         AccessibilityNodeInfo root = getRootInActiveWindow();
-        if (root == null) return;
+        if (root == null) {
+            scheduleCaptureRetry();
+            return;
+        }
         List<AccessibilityNodeInfo> found = new ArrayList<>();
         collect(root, found);
+        String request = getSharedPreferences(PREFS, MODE_PRIVATE).getString(KEY_REQUEST, "");
         StringBuilder text = new StringBuilder();
         for (AccessibilityNodeInfo node : found) {
+            if (!node.isVisibleToUser()) continue;
             CharSequence value = node.getText();
-            if (value != null && value.length() > 30) {
-                String line = value.toString().trim();
-                if (!line.isEmpty() && !line.equals(getSharedPreferences(PREFS, MODE_PRIVATE).getString(KEY_REQUEST, ""))) {
-                    if (text.length() > 0) text.append("\n\n");
-                    text.append(line);
-                }
-            }
+            if (value == null || value.length() < 35) continue;
+            String line = value.toString().trim();
+            if (line.isEmpty() || line.equals(request) || line.contains(request)) continue;
+            if (text.indexOf(line) >= 0) continue;
+            if (text.length() > 0) text.append("\n\n");
+            text.append(line);
         }
-        if (text.length() >= 80 && !text.toString().equals(getSharedPreferences(PREFS, MODE_PRIVATE).getString(KEY_RESPONSE, ""))) {
-            getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(KEY_RESPONSE, text.toString())
-                    .putString(KEY_STATE, "response_candidate").apply();
-            sendBroadcast(new android.content.Intent("com.aivideostudio.GEMINI_BRIDGE_UPDATE"));
+        root.recycle();
+
+        String snapshot = text.toString().trim();
+        if (snapshot.length() >= 80) {
+            if (snapshot.equals(lastSnapshot)) {
+                stableSnapshotCount++;
+            } else {
+                lastSnapshot = snapshot;
+                stableSnapshotCount = 1;
+            }
+            // Wait for the visible answer to stop changing before exposing it as ready.
+            if (stableSnapshotCount >= 2) {
+                getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                        .putString(KEY_RESPONSE, snapshot)
+                        .putString(KEY_STATE, "response_candidate").apply();
+                responseCaptured = true;
+                sendBroadcast(new android.content.Intent("com.aivideostudio.GEMINI_BRIDGE_UPDATE"));
+                return;
+            }
+        } else {
+            lastSnapshot = "";
+            stableSnapshotCount = 0;
+        }
+        scheduleCaptureRetry();
+    }
+
+    private void scheduleCaptureRetry() {
+        if (responseWaitStartedAt > 0L
+                && System.currentTimeMillis() - responseWaitStartedAt < 120000L) {
+            handler.removeCallbacks(captureRunnable);
+            handler.postDelayed(captureRunnable, 1800L);
+        } else if (responseWaitStartedAt > 0L) {
+            setState("response_timeout");
         }
     }
 
