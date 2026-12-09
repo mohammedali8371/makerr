@@ -106,7 +106,23 @@ public class MainActivity extends Activity {
         mediaView.setPadding(0, dp(6), 0, dp(8));
         content.addView(mediaView, matchWrap());
 
-        addSection(content, "3 — ربط Gemini الذكي");
+        addSection(content, "3 — قوالب Canva والتصاميم");
+        Button canvaSetup = button("تفعيل مساعد Canva");
+        canvaSetup.setOnClickListener(v -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
+        content.addView(canvaSetup, matchWrap());
+        Button canvaTemplates = button("فتح مكتبة قوالب Canva");
+        canvaTemplates.setOnClickListener(v -> openCanvaTemplates());
+        content.addView(canvaTemplates, matchWrap());
+
+        addSection(content, "4 — الحركة والمؤثرات عبر Alight Motion");
+        Button alightSetup = button("تفعيل مساعد Alight Motion");
+        alightSetup.setOnClickListener(v -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
+        content.addView(alightSetup, matchWrap());
+        Button alightOpen = button("فتح Alight Motion");
+        alightOpen.setOnClickListener(v -> openAlightMotion());
+        content.addView(alightOpen, matchWrap());
+
+        addSection(content, "5 — ربط Gemini الذكي");
         Button geminiSetup = button("تفعيل مساعد Gemini");
         geminiSetup.setOnClickListener(v -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
         content.addView(geminiSetup, matchWrap());
@@ -114,7 +130,7 @@ public class MainActivity extends Activity {
         geminiTest.setOnClickListener(v -> launchGeminiTest());
         content.addView(geminiTest, matchWrap());
 
-        addSection(content, "4 — افتح CapCut ونفّذ المونتاج");
+        addSection(content, "6 — افتح CapCut ونفّذ المونتاج");
         Button accessibility = button("إعداد مساعد CapCut");
         accessibility.setOnClickListener(v -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
         content.addView(accessibility, matchWrap());
@@ -237,6 +253,32 @@ public class MainActivity extends Activity {
             getContentResolver().takePersistableUriPermission(uri,
                     data.getFlags() & (Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION));
         } catch (SecurityException ignored) { }
+    }
+
+    private void openCanvaTemplates() {
+        try {
+            Intent app = getPackageManager().getLaunchIntentForPackage("com.canva.editor");
+            if (app != null) {
+                app.putExtra("template_category", "video");
+                startActivity(app);
+            } else {
+                Intent web = new Intent(Intent.ACTION_VIEW, Uri.parse("https://www.canva.com/templates/"));
+                startActivity(web);
+            }
+            Toast.makeText(this, "اختر قالب الفيديو من Canva ثم احفظه أو شاركه إلى MAKERR/CapCut.", Toast.LENGTH_LONG).show();
+        } catch (Exception ex) {
+            Toast.makeText(this, "تعذر فتح Canva: " + ex.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void openAlightMotion() {
+        Intent launch = getPackageManager().getLaunchIntentForPackage("com.alightcreative.motion");
+        if (launch == null) {
+            Toast.makeText(this, "لم يتم العثور على Alight Motion. ثبّته أولاً.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        try { startActivity(launch); }
+        catch (Exception ex) { Toast.makeText(this, "تعذر فتح Alight Motion: " + ex.getMessage(), Toast.LENGTH_LONG).show(); }
     }
 
     private void openCapCut() {
