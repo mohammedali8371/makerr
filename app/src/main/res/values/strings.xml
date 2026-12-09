@@ -5,4 +5,8 @@
     <string name="accessibility_service_description">يسمح للمستخدم بتفعيل مساعد يتحكم في واجهة CapCut بعد موافقته الصريحة.</string>
     <string name="gemini_accessibility_service_name">مساعد Gemini من MAKERR</string>
     <string name="gemini_accessibility_service_description">يتفاعل مع واجهة Gemini فقط أثناء فتحه، لإدخال الطلبات وقراءة النص الظاهر، بعد موافقة المستخدم.</string>
+    <string name="canva_accessibility_service_name">مساعد Canva من MAKERR</string>
+    <string name="canva_accessibility_service_description">يراقب واجهة Canva بعد تفعيل المستخدم للمساعدة في الانتقال بين القوالب والتصميم.</string>
+    <string name="alight_accessibility_service_name">مساعد Alight Motion من MAKERR</string>
+    <string name="alight_accessibility_service_description">يراقب واجهة Alight Motion بعد تفعيل المستخدم للمساعدة في الحركة والمؤثرات.</string>
 </resources>
