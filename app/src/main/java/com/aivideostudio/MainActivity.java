@@ -12,6 +12,8 @@ import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Bundle;
 import android.provider.Settings;
+import android.text.Editable;
+import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -63,6 +65,11 @@ public class MainActivity extends Activity {
         super.onDestroy();
     }
 
+    @Override protected void onPause() {
+        if (promptInput != null) saveDraft();
+        super.onPause();
+    }
+
     @Override protected void onResume() {
         super.onResume();
         if (status != null) updateStatus();
@@ -106,6 +113,11 @@ public class MainActivity extends Activity {
         promptInput.setTextColor(0xFF172033);
         promptInput.setHintTextColor(0xFF8992A5);
         promptInput.setMinLines(4);
+        promptInput.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) { }
+            @Override public void afterTextChanged(Editable editable) { saveDraft(); }
+        });
         promptInput.setPadding(dp(15), dp(14), dp(15), dp(14));
         promptInput.setBackground(rounded(0xFFFFFFFF, 0xFFE1E5EF, dp(16)));
         content.addView(promptInput, new LinearLayout.LayoutParams(-1, dp(125)));
