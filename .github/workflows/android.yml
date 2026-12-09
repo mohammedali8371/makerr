@@ -37,5 +37,6 @@ jobs:
           test -s "$APK"
           TAG="ai-video-studio-build-${GITHUB_RUN_NUMBER}"
           gh release create "$TAG" "$APK#AI-Video-Studio-debug.apk" \
+            --target "$GITHUB_SHA" \
             --title "AI Video Studio test build ${GITHUB_RUN_NUMBER}" \
             --notes "نسخة اختبارية. ليست نسخة نهائية، وقدرات التحكم داخل CapCut ما زالت قيد التطوير."
