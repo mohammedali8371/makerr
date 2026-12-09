@@ -45,11 +45,22 @@ public class CanvaAutomationService extends AccessibilityService {
                     Bundle args = new Bundle();
                     args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, prompt);
                     if (field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) {
+                        boolean submitted = field.performAction(AccessibilityNodeInfo.ACTION_IME_ENTER);
+                        if (!submitted) {
+                            AccessibilityNodeInfo searchButton = findLabel(root,
+                                    new String[]{"Search", "بحث", "Search templates", "البحث"});
+                            if (searchButton != null) submitted = searchButton.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+                        }
                         lastActionAt = System.currentTimeMillis();
                         getSharedPreferences("makerr_automation", MODE_PRIVATE).edit()
-                                .putString("phase", "CANVA_REVIEW_TEMPLATE_RESULTS")
-                                .putString("status", "أدخل MAKERR فكرة الفيديو في بحث Canva؛ راجع النتائج واختر القالب").apply();
-                        Toast.makeText(this, "أدخل MAKERR فكرة الفيديو في بحث Canva. راجع النتائج واختر القالب المناسب.", Toast.LENGTH_LONG).show();
+                                .putString("phase", submitted ? "CANVA_SEARCH_RESULTS" : "CANVA_REVIEW_TEMPLATE_RESULTS")
+                                .putString("status", submitted
+                                        ? "أرسل MAKERR عبارة البحث إلى Canva؛ راجع النتائج واختر القالب المناسب"
+                                        : "أدخل MAKERR عبارة البحث؛ اضغط زر البحث في Canva إذا لم تبدأ النتائج تلقائياً").apply();
+                        Toast.makeText(this, submitted
+                                ? "تم إرسال البحث إلى Canva. راجع النتائج واختر القالب المناسب."
+                                : "تم إدخال عبارة البحث. اضغط بحث في Canva لمشاهدة القوالب.",
+                                Toast.LENGTH_LONG).show();
                     }
                 }
             }
