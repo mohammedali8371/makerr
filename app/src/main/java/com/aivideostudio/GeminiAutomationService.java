@@ -29,6 +29,8 @@ public class GeminiAutomationService extends AccessibilityService {
     private long lastAttemptAt = 0L;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable captureRunnable = this::captureVisibleText;
+    private final Runnable inputRetryRunnable = this::retryInput;
+    private int inputAttempts = 0;
     private long activeRequestToken = -1L;
     private boolean requestInserted = false;
     private boolean sendClicked = false;
@@ -49,6 +51,8 @@ public class GeminiAutomationService extends AccessibilityService {
         if (token != activeRequestToken) {
             activeRequestToken = token;
             requestInserted = false;
+            inputAttempts = 0;
+            handler.removeCallbacks(inputRetryRunnable);
             sendClicked = false;
             responseCaptured = false;
             lastSnapshot = "";
@@ -58,33 +62,7 @@ public class GeminiAutomationService extends AccessibilityService {
         }
 
         if (!requestInserted) {
-            AccessibilityNodeInfo root = getRootInActiveWindow();
-            if (root == null) {
-                setState("opened_waiting_input");
-                return;
-            }
-            AccessibilityNodeInfo input = findInput(root);
-            if (input == null) {
-                setState("opened_waiting_input");
-                try { root.recycle(); } catch (Exception ignored) {}
-                return;
-            }
-            ClipboardManager clipboard = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
-            clipboard.setPrimaryClip(ClipData.newPlainText("MAKERR request", request));
-            boolean pasted = input.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
-                    && input.performAction(AccessibilityNodeInfo.ACTION_PASTE);
-            if (!pasted) {
-                Bundle args = new Bundle();
-                args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, request);
-                pasted = input.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args);
-            }
-            if (pasted) {
-                requestInserted = true;
-                setState("request_inserted");
-            } else {
-                setState("input_not_accessible");
-            }
-            try { root.recycle(); } catch (Exception ignored) {}
+            tryInsertRequest(request);
             return;
         }
 
@@ -112,13 +90,97 @@ public class GeminiAutomationService extends AccessibilityService {
         }
     }
 
+    private void retryInput() {
+        if (requestInserted || activeRequestToken < 0L) return;
+        String request = getSharedPreferences(PREFS, MODE_PRIVATE).getString(KEY_REQUEST, "");
+        if (!request.isEmpty()) tryInsertRequest(request);
+    }
+
+    private void tryInsertRequest(String request) {
+        if (requestInserted || request == null || request.isEmpty()) return;
+        AccessibilityNodeInfo root = getRootInActiveWindow();
+        if (root == null) {
+            scheduleInputRetry();
+            return;
+        }
+        CharSequence rootPackage = root.getPackageName();
+        if (rootPackage == null || !GEMINI_PACKAGE.contentEquals(rootPackage)) {
+            root.recycle();
+            scheduleInputRetry();
+            return;
+        }
+        AccessibilityNodeInfo input = findInput(root);
+        if (input == null) {
+            root.recycle();
+            setState("opened_waiting_input");
+            scheduleInputRetry();
+            return;
+        }
+
+        boolean inserted = false;
+        Bundle args = new Bundle();
+        args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, request);
+        // Prefer the accessibility text API; clipboard paste is a fallback for UI variants.
+        inserted = input.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args);
+        if (!inserted || !nodeContainsRequest(input, request)) {
+            ClipboardManager clipboard = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+            if (clipboard != null) clipboard.setPrimaryClip(ClipData.newPlainText("MAKERR request", request));
+            input.performAction(AccessibilityNodeInfo.ACTION_FOCUS);
+            input.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+            boolean pasteAction = input.performAction(AccessibilityNodeInfo.ACTION_PASTE);
+            inserted = pasteAction && nodeContainsRequest(input, request);
+        }
+
+        input.recycle();
+        root.recycle();
+        if (inserted) {
+            requestInserted = true;
+            handler.removeCallbacks(inputRetryRunnable);
+            setState("request_inserted");
+        } else {
+            setState("input_not_accessible");
+            scheduleInputRetry();
+        }
+    }
+
+    private boolean nodeContainsRequest(AccessibilityNodeInfo node, String request) {
+        if (node == null) return false;
+        CharSequence value = node.getText();
+        return value != null && value.toString().contains(request);
+    }
+
+    private void scheduleInputRetry() {
+        if (requestInserted) return;
+        if (inputAttempts >= 30) {
+            setState("input_not_accessible");
+            return;
+        }
+        inputAttempts++;
+        handler.removeCallbacks(inputRetryRunnable);
+        handler.postDelayed(inputRetryRunnable, 700L);
+    }
+
     private AccessibilityNodeInfo findInput(AccessibilityNodeInfo root) {
         if (root == null) return null;
         List<AccessibilityNodeInfo> found = new ArrayList<>();
         collect(root, found);
+        // First pass: actual editable nodes, including Compose/WebView-backed fields.
         for (AccessibilityNodeInfo node : found) {
             CharSequence cls = node.getClassName();
-            if (node.isEditable() || (cls != null && cls.toString().contains("EditText"))) return node;
+            if (node.isEditable() || (cls != null && cls.toString().toLowerCase().contains("edittext"))) {
+                return AccessibilityNodeInfo.obtain(node);
+            }
+        }
+        // Second pass: Gemini may expose its prompt field through hint/description instead.
+        String[] hints = {"message", "prompt", "ask gemini", "enter a prompt", "اسأل", "اكتب", "رسالة"};
+        for (AccessibilityNodeInfo node : found) {
+            if (!node.isVisibleToUser() || !(node.isFocusable() || node.isClickable())) continue;
+            String label = ((node.getText() == null ? "" : node.getText().toString()) + " "
+                    + (node.getContentDescription() == null ? "" : node.getContentDescription().toString()) + " "
+                    + (node.getHintText() == null ? "" : node.getHintText().toString())).toLowerCase();
+            for (String hint : hints) {
+                if (label.contains(hint)) return AccessibilityNodeInfo.obtain(node);
+            }
         }
         return null;
     }
