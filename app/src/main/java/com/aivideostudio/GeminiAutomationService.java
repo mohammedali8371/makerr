@@ -6,6 +6,8 @@ import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.accessibility.AccessibilityEvent;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.util.Log;
@@ -25,7 +27,8 @@ public class GeminiAutomationService extends AccessibilityService {
     private static final String KEY_RESPONSE = "response";
     private static final String GEMINI_PACKAGE = "com.google.android.apps.bard";
     private long lastAttemptAt = 0L;
-    private long lastContentAt = 0L;
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private final Runnable captureRunnable = this::captureVisibleText;
     private boolean requestInserted = false;
     private boolean sendClicked = false;
 
@@ -73,11 +76,8 @@ public class GeminiAutomationService extends AccessibilityService {
 
         if (event.getEventType() == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
                 || event.getEventType() == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED) {
-            lastContentAt = System.currentTimeMillis();
-            if (System.currentTimeMillis() - lastAttemptAt > 2500L) {
-                lastAttemptAt = System.currentTimeMillis();
-                captureVisibleText();
-            }
+            handler.removeCallbacks(captureRunnable);
+            handler.postDelayed(captureRunnable, 2500L);
         }
     }
 
@@ -108,7 +108,6 @@ public class GeminiAutomationService extends AccessibilityService {
     }
 
     private void captureVisibleText() {
-        if (System.currentTimeMillis() - lastContentAt < 1800L) return;
         AccessibilityNodeInfo root = getRootInActiveWindow();
         if (root == null) return;
         List<AccessibilityNodeInfo> found = new ArrayList<>();
@@ -124,7 +123,7 @@ public class GeminiAutomationService extends AccessibilityService {
                 }
             }
         }
-        if (text.length() >= 80) {
+        if (text.length() >= 80 && !text.toString().equals(getSharedPreferences(PREFS, MODE_PRIVATE).getString(KEY_RESPONSE, ""))) {
             getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(KEY_RESPONSE, text.toString())
                     .putString(KEY_STATE, "response_candidate").apply();
             sendBroadcast(new android.content.Intent("com.aivideostudio.GEMINI_BRIDGE_UPDATE"));
