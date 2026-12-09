@@ -15,7 +15,15 @@ public class CapCutAutomationService extends AccessibilityService {
         if (event == null || event.getPackageName() == null
                 || !event.getPackageName().toString().contains("lemon")) return;
         if (!getSharedPreferences("makerr_automation", MODE_PRIVATE).getBoolean("running", false)) return;
-        if (!"CAPCUT_NEW_PROJECT".equals(getSharedPreferences("makerr_automation", MODE_PRIVATE).getString("phase", ""))) return;
+        String phase = getSharedPreferences("makerr_automation", MODE_PRIVATE).getString("phase", "");
+        if ("CAPCUT_IMPORT_HANDOFF".equals(phase)) {
+            getSharedPreferences("makerr_automation", MODE_PRIVATE).edit()
+                    .putString("phase", "CAPCUT_IMPORT_OPENED")
+                    .putString("status", "تم فتح CapCut بعد إرسال الملفات؛ راجع شاشة الاستيراد وتأكد من ظهور الوسائط").apply();
+            Log.i(TAG, "CapCut opened after MAKERR media handoff");
+            return;
+        }
+        if (!"CAPCUT_NEW_PROJECT".equals(phase)) return;
         if (System.currentTimeMillis() - lastActionAt < 900) return;
         AccessibilityNodeInfo root = getRootInActiveWindow();
         if (root == null) return;
