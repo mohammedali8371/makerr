@@ -34,7 +34,7 @@ public class MainActivity extends Activity {
     private static final int EXPORT_TEXT = 411;
     private String pendingExportText = null;
     private EditText promptInput;
-    private TextView status, planView, mediaView;
+    private TextView status, planView, mediaView, geminiOutput;
     private LinearLayout planContainer;
     private PromptPlanner.Plan currentPlan;
     private final List<Uri> selectedMedia = new ArrayList<>();
@@ -152,6 +152,10 @@ public class MainActivity extends Activity {
         planView = text("بعد كتابة الفكرة اضغط «إنشاء خطة المشاهد» لعرض ترتيب المشاهد والتوقيتات والنصوص المقترحة.", 14, 0xFF566176, false);
         planContainer.addView(planView, matchWrap());
         content.addView(planContainer, matchWrap());
+        geminiOutput = text("لم يصل رد من Gemini بعد.", 13, 0xFF59647A, false);
+        geminiOutput.setPadding(dp(12), dp(10), dp(12), dp(10));
+        geminiOutput.setBackground(rounded(0xFFF9F8FF, 0xFFE4E0F5, dp(14)));
+        content.addView(geminiOutput, matchWrap());
 
         Button copy = actionButton("نسخ خطة المشاهد", 0xFF27345B);
         copy.setOnClickListener(v -> copyPlan());
@@ -381,9 +385,32 @@ public class MainActivity extends Activity {
             return;
         }
         try {
-            Intent share = new Intent(Intent.ACTION_SEND_MULTIPLE);
-            share.setType("*/*");
-            share.putParcelableArrayListExtra(Intent.EXTRA_STREAM, new ArrayList<>(selectedMedia));
+            String commonType = null;
+            boolean sameFamily = true;
+            for (Uri uri : selectedMedia) {
+                String type = getContentResolver().getType(uri);
+                if (type == null) type = "*/*";
+                String family = type.contains("/") ? type.substring(0, type.indexOf('/')) : type;
+                if (commonType == null) commonType = family;
+                else if (!commonType.equals(family)) sameFamily = false;
+            }
+            if (!sameFamily) {
+                Toast.makeText(this, "حدد الصور وحدها أو الفيديوهات وحدها عند المشاركة؛ بعض تطبيقات المونتاج لا تقبل أنواعاً مختلطة.", Toast.LENGTH_LONG).show();
+                return;
+            }
+            String mime = commonType == null ? "*/*" : commonType + "/*";
+            Intent share;
+            if (selectedMedia.size() == 1) {
+                Uri uri = selectedMedia.get(0);
+                share = new Intent(Intent.ACTION_SEND);
+                String exact = getContentResolver().getType(uri);
+                share.setType(exact == null ? mime : exact);
+                share.putExtra(Intent.EXTRA_STREAM, uri);
+            } else {
+                share = new Intent(Intent.ACTION_SEND_MULTIPLE);
+                share.setType(mime);
+                share.putParcelableArrayListExtra(Intent.EXTRA_STREAM, new ArrayList<>(selectedMedia));
+            }
             share.putExtra(Intent.EXTRA_TEXT, currentPlan.toReadableText());
             share.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
             startActivity(Intent.createChooser(share, "اختر تطبيق المونتاج"));
@@ -416,10 +443,8 @@ public class MainActivity extends Activity {
         String state = getSharedPreferences("gemini_bridge", MODE_PRIVATE).getString("state", "idle");
         String response = getSharedPreferences("gemini_bridge", MODE_PRIVATE).getString("response", "");
         if ("response_candidate".equals(state) && response.length() > 0) {
-            planContainer.removeAllViews();
-            planContainer.addView(text("رد Gemini للمراجعة", 15, 0xFF30256D, true), matchWrap());
-            planContainer.addView(text(response, 13, 0xFF27324A, false), matchWrap());
-            status.setText("وصل نص من Gemini؛ راجعه قبل استخدامه.");
+            if (geminiOutput != null) geminiOutput.setText("رد Gemini للمراجعة\\n\\n" + response);
+            status.setText("وصل رد Gemini. بقيت خطة المشاهد محفوظة كما هي.");
         } else status.setText("حالة Gemini: " + state);
     }
 
