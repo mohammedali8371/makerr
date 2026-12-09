@@ -129,6 +129,13 @@ public class MainActivity extends Activity {
         makePlan.setOnClickListener(v -> createPlan());
         content.addView(makePlan, buttonParams());
 
+        Button automate = actionButton("ابدأ مساعد الإنتاج التلقائي", 0xFF18845B);
+        automate.setOnClickListener(v -> startProductionAssistant());
+        content.addView(automate, buttonParams());
+        Button stopAutomation = actionButton("إيقاف الأتمتة", 0xFF9B3345);
+        stopAutomation.setOnClickListener(v -> stopProductionAssistant());
+        content.addView(stopAutomation, buttonParams());
+
         addSection(content, "ملفات مشروعك");
         LinearLayout mediaCard = card();
         TextView mediaTitle = text("الوسائط والصور والفيديو", 16, 0xFF202842, true);
@@ -150,7 +157,7 @@ public class MainActivity extends Activity {
         addDivider(apps);
         addAppRow(apps, "CapCut", "تركيب المقاطع والصوت والتصدير", "فتح CapCut", this::openCapCut);
         addDivider(apps);
-        addAppRow(apps, "AfterMotionZ+", "الحركة والمؤثرات", "فتح AfterMotionZ+", this::openAlightMotion);
+        addAppRow(apps, "Alight Motion", "الحركة والمؤثرات", "فتح Alight Motion", this::openAlightMotion);
         addDivider(apps);
         addAppRow(apps, "Gemini", "المساعدة في كتابة المحتوى", "فتح مساعد Gemini", this::launchGeminiTest);
         content.addView(apps, matchWrap());
@@ -193,7 +200,7 @@ public class MainActivity extends Activity {
         status.setPadding(0, dp(15), 0, dp(8));
         content.addView(status, matchWrap());
 
-        TextView footer = text("MAKERR لا يرفع ملفاتك تلقائياً. افتح التطبيق المطلوب وراجع الملفات قبل المشاركة أو التصدير. بعض خطوات Canva وCapCut وAfterMotionZ+ تتم داخل تطبيقاتها.", 11, 0xFF8790A1, false);
+        TextView footer = text("مساعد الإنتاج ينفذ خطوات واجهة محددة بعد تفعيل Accessibility. قد تتطلب بعض الخطوات اختياراً منك حسب إصدار التطبيقات. لا يتم التصدير أو النشر دون موافقتك.", 11, 0xFF8790A1, false);
         footer.setGravity(Gravity.CENTER);
         footer.setPadding(dp(8), dp(6), dp(8), dp(6));
         content.addView(footer, matchWrap());
@@ -469,6 +476,28 @@ public class MainActivity extends Activity {
             if (geminiOutput != null) geminiOutput.setText("رد Gemini للمراجعة\n\n" + response);
             status.setText("وصل رد Gemini. بقيت خطة المشاهد محفوظة كما هي.");
         } else status.setText("حالة Gemini: " + state);
+    }
+
+    private void startProductionAssistant() {
+        String idea = promptInput == null ? "" : promptInput.getText().toString().trim();
+        if (idea.isEmpty()) {
+            Toast.makeText(this, "اكتب فكرة الفيديو أولاً.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        getSharedPreferences("makerr_automation", MODE_PRIVATE).edit()
+                .putString("phase", "CANVA_TEMPLATES").putString("prompt", idea)
+                .putBoolean("running", true).putString("status", "جاري فتح Canva للبحث عن قالب مناسب").apply();
+        openCanvaTemplates();
+        if (status != null) status.setText("بدأ مساعد الإنتاج: Canva");
+        Toast.makeText(this, "تم بدء المساعد. اترك Canva مفتوحاً وتأكد من تفعيل خدمة MAKERR الخاصة بـ Canva.", Toast.LENGTH_LONG).show();
+    }
+
+    private void stopProductionAssistant() {
+        getSharedPreferences("makerr_automation", MODE_PRIVATE).edit()
+                .putBoolean("running", false).putString("phase", "STOPPED")
+                .putString("status", "أوقف المستخدم الأتمتة").apply();
+        Toast.makeText(this, "تم إيقاف الأتمتة.", Toast.LENGTH_SHORT).show();
+        if (status != null) status.setText("الأتمتة متوقفة");
     }
 
     private void openCanvaTemplates() {
