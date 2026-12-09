@@ -79,6 +79,7 @@ public class MainActivity extends Activity {
         super.onResume();
         if (status != null) updateStatus();
         refreshAccessibilityStatus();
+        refreshGeminiResult();
     }
 
     private void buildScreen() {
@@ -538,9 +539,20 @@ public class MainActivity extends Activity {
         String state = getSharedPreferences("gemini_bridge", MODE_PRIVATE).getString("state", "idle");
         String response = getSharedPreferences("gemini_bridge", MODE_PRIVATE).getString("response", "");
         if ("response_candidate".equals(state) && response.length() > 0) {
-            if (geminiOutput != null) geminiOutput.setText("رد Gemini للمراجعة\n\n" + response);
-            status.setText("وصل رد Gemini. بقيت خطة المشاهد محفوظة كما هي.");
-        } else status.setText("حالة Gemini: " + state);
+            if (geminiOutput != null) geminiOutput.setText("رد Gemini للمراجعة — جاهز\n\n" + response);
+            status.setText("اكتمل رد Gemini واستقر. راجع الخطة ثم تابع إلى Canva.");
+        } else {
+            String message;
+            if ("starting".equals(state)) message = "جاري تجهيز طلب Gemini.";
+            else if ("request_inserted".equals(state)) message = "تم إدخال الطلب في Gemini؛ بانتظار الإرسال.";
+            else if ("request_sent_waiting_response".equals(state)) message = "تم إرسال الطلب إلى Gemini؛ أنتظر اكتمال الرد.";
+            else if ("opened_waiting_input".equals(state)) message = "Gemini مفتوح؛ أبحث عن خانة كتابة الطلب.";
+            else if ("input_not_accessible".equals(state)) message = "لم أستطع الوصول إلى خانة الكتابة. أرسل الطلب يدوياً في Gemini.";
+            else if ("response_timeout".equals(state)) message = "انتهت مهلة انتظار رد Gemini. تحقق من الاتصال ثم أعد المحاولة.";
+            else message = "حالة Gemini: " + state;
+            if (geminiOutput != null && !"response_candidate".equals(state)) geminiOutput.setText(message);
+            status.setText(message);
+        }
     }
 
  
@@ -647,7 +659,11 @@ public class MainActivity extends Activity {
         String aiState = getSharedPreferences("gemini_bridge", MODE_PRIVATE).getString("state", "idle");
         String aiResponse = getSharedPreferences("gemini_bridge", MODE_PRIVATE).getString("response", "");
         if (!"response_candidate".equals(aiState) || aiResponse.trim().length() < 40) {
-            Toast.makeText(this, "لم يصل رد مكتمل من Gemini بعد. افتح Gemini وانتظر الرد ثم ارجع.", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "لم يكتمل رد Gemini بعد. ارجع إلى Gemini وانتظر انتهاء الإجابة، ثم عد إلى MAKERR.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        if (!aiResponse.toUpperCase().contains("CANVA_SEARCH:")) {
+            Toast.makeText(this, "وصل رد Gemini لكن عبارة CANVA_SEARCH غير موجودة. أعد طلب التحليل قبل الانتقال إلى Canva.", Toast.LENGTH_LONG).show();
             return;
         }
         String original = getSharedPreferences("makerr_automation", MODE_PRIVATE)
