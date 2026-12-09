@@ -16,8 +16,9 @@ public final class PromptPlanner {
         public final String visual;
         public final String text;
         public final String audio;
+        public final String imagePrompt;
 
-        Scene(int number, int start, int end, String title, String visual, String text, String audio) {
+        Scene(int number, int start, int end, String title, String visual, String text, String audio, String imagePrompt) {
             this.number = number;
             this.startSeconds = start;
             this.endSeconds = end;
@@ -25,6 +26,7 @@ public final class PromptPlanner {
             this.visual = visual;
             this.text = text;
             this.audio = audio;
+            this.imagePrompt = imagePrompt;
         }
     }
 
@@ -97,11 +99,45 @@ public final class PromptPlanner {
         for (int i = 0; i < count; i++) {
             int start = (int)Math.round((double)duration * i / count);
             int end = (int)Math.round((double)duration * (i + 1) / count);
+            String subject = p.length() > 140 ? p.substring(0, 140) : p;
+            String imagePrompt = "مشهد سينمائي واقعي للفكرة التالية: " + subject
+                    + ". " + visuals[i] + " التكوين " + format
+                    + "، إضاءة سينمائية، تفاصيل واضحة، دون كتابة أو شعارات داخل الصورة.";
             scenes.add(new Scene(i + 1, start, end, titles[i], visuals[i], captions[i],
                     i == 0 ? "موسيقى افتتاحية مناسبة، وخفضها تحت التعليق الصوتي."
-                            : "استمرار الموسيقى مع مؤثر صوتي خفيف عند الانتقال."));
+                            : "استمرار الموسيقى مع مؤثر صوتي خفيف عند الانتقال.", imagePrompt));
         }
         return new Plan(p, duration, format, mood, language, scenes);
+    }
+
+
+    public static String toSrt(Plan plan) {
+        StringBuilder out = new StringBuilder();
+        int index = 1;
+        for (Scene scene : plan.scenes) {
+            out.append(index++).append("\\n");
+            out.append(srtTime(scene.startSeconds)).append(" --> ")
+                    .append(srtTime(scene.endSeconds)).append("\\n");
+            out.append(scene.text).append("\\n\\n");
+        }
+        return out.toString();
+    }
+
+    public static String toImagePromptPack(Plan plan) {
+        StringBuilder out = new StringBuilder("MAKERR AI — أوصاف توليد صور المشاهد\\n\\n");
+        for (Scene scene : plan.scenes) {
+            out.append("المشهد ").append(scene.number).append(" — ")
+                    .append(scene.startSeconds).append(" إلى ").append(scene.endSeconds)
+                    .append(" ثانية\\n").append(scene.imagePrompt).append("\\n\\n");
+        }
+        return out.toString();
+    }
+
+    private static String srtTime(int seconds) {
+        int hours = seconds / 3600;
+        int minutes = (seconds % 3600) / 60;
+        int secs = seconds % 60;
+        return String.format(Locale.US, "%02d:%02d:%02d,000", hours, minutes, secs);
     }
 
     private static int extractDuration(String p) {
