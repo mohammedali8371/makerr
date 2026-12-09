@@ -29,6 +29,7 @@ public class GeminiAutomationService extends AccessibilityService {
     private long lastAttemptAt = 0L;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable captureRunnable = this::captureVisibleText;
+    private long activeRequestToken = -1L;
     private boolean requestInserted = false;
     private boolean sendClicked = false;
 
@@ -39,7 +40,14 @@ public class GeminiAutomationService extends AccessibilityService {
 
         SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
         String request = prefs.getString(KEY_REQUEST, "");
+        long token = prefs.getLong("request_token", 0L);
         if (request.isEmpty()) return;
+        if (token != activeRequestToken) {
+            activeRequestToken = token;
+            requestInserted = false;
+            sendClicked = false;
+            handler.removeCallbacks(captureRunnable);
+        }
 
         if (!requestInserted) {
             AccessibilityNodeInfo input = findInput(getRootInActiveWindow());
