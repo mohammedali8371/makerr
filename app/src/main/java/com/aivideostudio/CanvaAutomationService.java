@@ -22,6 +22,13 @@ public class CanvaAutomationService extends AccessibilityService {
         AccessibilityNodeInfo root = getRootInActiveWindow();
         if (root == null) return;
         try {
+            if (containsAnyVisibleText(root, new String[]{"Log in", "Sign in", "تسجيل الدخول", "إنشاء حساب"})) {
+                getSharedPreferences("makerr_automation", MODE_PRIVATE).edit()
+                        .putString("phase", "CANVA_LOGIN_REQUIRED")
+                        .putString("status", "Canva يحتاج تسجيل الدخول؛ أكمل تسجيل الدخول بنفسك ثم أعد تشغيل المرحلة").apply();
+                Toast.makeText(this, "أكمل تسجيل الدخول في Canva بنفسك، ثم أعد تشغيل مساعد الإنتاج.", Toast.LENGTH_LONG).show();
+                return;
+            }
             if ("CANVA_TEMPLATES".equals(phase)) {
                 AccessibilityNodeInfo target = findLabel(root, new String[]{"Templates", "قوالب", "قوالب التصميم"});
                 if (target != null && target.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
@@ -63,12 +70,27 @@ public class CanvaAutomationService extends AccessibilityService {
     private AccessibilityNodeInfo findSearchField(AccessibilityNodeInfo node) {
         if (node == null) return null;
         if (node.isVisibleToUser() && node.isEnabled()
-                && (node.isEditable() || "android.widget.EditText".contentEquals(node.getClassName()))) return node;
+                && (node.isEditable() || "android.widget.EditText".contentEquals(node.getClassName()))) {
+            CharSequence hint = node.getHintText();
+            CharSequence description = node.getContentDescription();
+            String id = node.getViewIdResourceName();
+            String searchable = String.valueOf(hint) + " " + String.valueOf(description) + " " + String.valueOf(id);
+            if (searchable.toLowerCase().contains("search") || searchable.contains("بحث")) return node;
+        }
         for (int i=0; i<node.getChildCount(); i++) {
             AccessibilityNodeInfo found = findSearchField(node.getChild(i));
             if (found != null) return found;
         }
         return null;
+    }
+
+    private boolean containsAnyVisibleText(AccessibilityNodeInfo root, String[] labels) {
+        for (String label : labels) {
+            for (AccessibilityNodeInfo node : root.findAccessibilityNodeInfosByText(label)) {
+                if (node != null && node.isVisibleToUser()) return true;
+            }
+        }
+        return false;
     }
 
     @Override public void onInterrupt() { Log.i(TAG, "Canva assistant interrupted by Android."); }
