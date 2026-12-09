@@ -135,6 +135,9 @@ public class MainActivity extends Activity {
         Button stopAutomation = actionButton("إيقاف الأتمتة", 0xFF9B3345);
         stopAutomation.setOnClickListener(v -> stopProductionAssistant());
         content.addView(stopAutomation, buttonParams());
+        Button capcutStage = actionButton("تابع إلى مرحلة CapCut", 0xFF2866A8);
+        capcutStage.setOnClickListener(v -> startCapCutAutomation());
+        content.addView(capcutStage, buttonParams());
 
         addSection(content, "ملفات مشروعك");
         LinearLayout mediaCard = card();
@@ -490,6 +493,15 @@ public class MainActivity extends Activity {
         openCanvaTemplates();
         if (status != null) status.setText("بدأ مساعد الإنتاج: Canva");
         Toast.makeText(this, "تم بدء المساعد. اترك Canva مفتوحاً وتأكد من تفعيل خدمة MAKERR الخاصة بـ Canva.", Toast.LENGTH_LONG).show();
+    }
+
+    private void startCapCutAutomation() {
+        getSharedPreferences("makerr_automation", MODE_PRIVATE).edit()
+                .putBoolean("running", true).putString("phase", "CAPCUT_NEW_PROJECT")
+                .putString("status", "جاري فتح مشروع جديد في CapCut").apply();
+        openCapCut();
+        if (status != null) status.setText("بدأت مرحلة CapCut");
+        Toast.makeText(this, "اترك CapCut مفتوحاً. سيفتح MAKERR مشروعاً جديداً إذا تعرّف على زر إنشاء المشروع.", Toast.LENGTH_LONG).show();
     }
 
     private void stopProductionAssistant() {
