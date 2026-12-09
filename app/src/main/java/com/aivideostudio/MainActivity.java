@@ -589,7 +589,7 @@ public class MainActivity extends Activity {
 
     private void refreshAccessibilityStatus() {
         if (accessibilityStatus == null) return;
-        StringBuilder value = new StringBuilder("حالة خدمات MAKERR:\\n");
+        StringBuilder value = new StringBuilder("حالة خدمات MAKERR:\n");
         value.append(isAccessibilityServiceEnabled(CanvaAutomationService.class) ? "✓" : "○")
                 .append(" Canva  •  ");
         value.append(isAccessibilityServiceEnabled(CapCutAutomationService.class) ? "✓" : "○")
