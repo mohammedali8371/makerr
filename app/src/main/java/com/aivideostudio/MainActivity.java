@@ -443,7 +443,7 @@ public class MainActivity extends Activity {
         String state = getSharedPreferences("gemini_bridge", MODE_PRIVATE).getString("state", "idle");
         String response = getSharedPreferences("gemini_bridge", MODE_PRIVATE).getString("response", "");
         if ("response_candidate".equals(state) && response.length() > 0) {
-            if (geminiOutput != null) geminiOutput.setText("رد Gemini للمراجعة\\n\\n" + response);
+            if (geminiOutput != null) geminiOutput.setText("رد Gemini للمراجعة\n\n" + response);
             status.setText("وصل رد Gemini. بقيت خطة المشاهد محفوظة كما هي.");
         } else status.setText("حالة Gemini: " + state);
     }
