@@ -22,11 +22,17 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 public class MainActivity extends Activity {
     private static final int PICK_MEDIA = 410;
+    private static final int EXPORT_TEXT = 411;
+    private String pendingExportText = null;
     private EditText promptInput;
     private TextView status, planView, mediaView;
     private LinearLayout planContainer;
@@ -40,6 +46,7 @@ public class MainActivity extends Activity {
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         buildScreen();
+        restoreDraft();
         try { registerReceiver(geminiReceiver, new IntentFilter("com.aivideostudio.GEMINI_BRIDGE_UPDATE")); }
         catch (Exception ignored) { }
         handleIncomingShare(getIntent());
@@ -152,6 +159,15 @@ public class MainActivity extends Activity {
         Button send = actionButton("مشاركة الخطة والوسائط إلى تطبيق مونتاج", 0xFF5B45D6);
         send.setOnClickListener(v -> shareProject());
         content.addView(send, buttonParams());
+        Button exportSrt = actionButton("تصدير الترجمة SRT", 0xFF27345B);
+        exportSrt.setOnClickListener(v -> exportSubtitles());
+        content.addView(exportSrt, buttonParams());
+        Button exportPrompts = actionButton("تصدير أوصاف توليد الصور لكل مشهد", 0xFF27345B);
+        exportPrompts.setOnClickListener(v -> exportImagePrompts());
+        content.addView(exportPrompts, buttonParams());
+        Button exportPlan = actionButton("حفظ ملف المشروع النصي", 0xFF27345B);
+        exportPlan.setOnClickListener(v -> exportFullPlan());
+        content.addView(exportPlan, buttonParams());
 
         status = text("جاهز لإنشاء مشروعك", 12, 0xFF647087, false);
         status.setGravity(Gravity.CENTER);
@@ -189,6 +205,7 @@ public class MainActivity extends Activity {
     private void createPlan() {
         try {
             currentPlan = PromptPlanner.create(promptInput.getText().toString());
+            saveDraft();
             renderPlan(currentPlan);
             Toast.makeText(this, "تم إنشاء خطة المشاهد على هاتفك", Toast.LENGTH_SHORT).show();
         } catch (IllegalArgumentException ex) {
@@ -213,6 +230,7 @@ public class MainActivity extends Activity {
             sceneCard.addView(text("الصورة: " + scene.visual, 12, 0xFF59647A, false), matchWrap());
             sceneCard.addView(text("النص: " + scene.text, 12, 0xFF59647A, false), matchWrap());
             sceneCard.addView(text("الصوت: " + scene.audio, 12, 0xFF59647A, false), matchWrap());
+            sceneCard.addView(text("وصف الصورة: " + scene.imagePrompt, 11, 0xFF7165A6, false), matchWrap());
             LinearLayout.LayoutParams lp = matchWrap();
             lp.bottomMargin = dp(9);
             planContainer.addView(sceneCard, lp);
@@ -237,6 +255,8 @@ public class MainActivity extends Activity {
         if (requestCode == PICK_MEDIA && resultCode == RESULT_OK && data != null) {
             addUrisFromIntent(data);
             refreshMediaLabel();
+        } else if (requestCode == EXPORT_TEXT && resultCode == RESULT_OK && data != null) {
+            writeExport(data.getData());
         }
     }
 
@@ -271,13 +291,81 @@ public class MainActivity extends Activity {
         selectedMedia.add(uri);
         try {
             int flags = source.getFlags() & (Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
-            getContentResolver().takePersistableUriPermission(uri, flags);
+            if ((source.getFlags() & Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION) != 0 && flags != 0)
+                getContentResolver().takePersistableUriPermission(uri, flags);
         } catch (Exception ignored) { }
+        saveDraft();
     }
 
     private void refreshMediaLabel() {
         if (mediaView != null) mediaView.setText("الملفات المضافة: " + selectedMedia.size()
                 + "\nيمكنك مراجعتها ومشاركتها إلى CapCut أو تطبيق آخر. لا يتم رفعها إلى الإنترنت.");
+    }
+
+    private void restoreDraft() {
+        android.content.SharedPreferences prefs = getSharedPreferences("makerr_project", MODE_PRIVATE);
+        String prompt = prefs.getString("prompt", "");
+        if (!prompt.isEmpty()) {
+            promptInput.setText(prompt);
+            try { currentPlan = PromptPlanner.create(prompt); renderPlan(currentPlan); }
+            catch (Exception ignored) { }
+        }
+        Set<String> saved = prefs.getStringSet("media", new HashSet<>());
+        if (saved != null) {
+            for (String value : saved) {
+                try {
+                    Uri uri = Uri.parse(value);
+                    getContentResolver().openFileDescriptor(uri, "r").close();
+                    if (!selectedMedia.contains(uri)) selectedMedia.add(uri);
+                } catch (Exception ignored) { }
+            }
+        }
+        refreshMediaLabel();
+    }
+
+    private void saveDraft() {
+        Set<String> uris = new HashSet<>();
+        for (Uri uri : selectedMedia) uris.add(uri.toString());
+        getSharedPreferences("makerr_project", MODE_PRIVATE).edit()
+                .putString("prompt", promptInput.getText().toString())
+                .putStringSet("media", uris).apply();
+    }
+
+    private void exportSubtitles() {
+        if (currentPlan == null) { Toast.makeText(this, "أنشئ خطة المشاهد أولاً.", Toast.LENGTH_SHORT).show(); return; }
+        createTextDocument("makerr-subtitles.srt", PromptPlanner.toSrt(currentPlan));
+    }
+
+    private void exportImagePrompts() {
+        if (currentPlan == null) { Toast.makeText(this, "أنشئ خطة المشاهد أولاً.", Toast.LENGTH_SHORT).show(); return; }
+        createTextDocument("makerr-image-prompts.txt", PromptPlanner.toImagePromptPack(currentPlan));
+    }
+
+    private void exportFullPlan() {
+        if (currentPlan == null) { Toast.makeText(this, "أنشئ خطة المشاهد أولاً.", Toast.LENGTH_SHORT).show(); return; }
+        createTextDocument("makerr-project-plan.txt", currentPlan.toReadableText());
+    }
+
+    private void createTextDocument(String filename, String contents) {
+        pendingExportText = contents;
+        Intent create = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        create.addCategory(Intent.CATEGORY_OPENABLE);
+        create.setType("text/plain");
+        create.putExtra(Intent.EXTRA_TITLE, filename);
+        startActivityForResult(create, EXPORT_TEXT);
+    }
+
+    private void writeExport(Uri destination) {
+        if (destination == null || pendingExportText == null) return;
+        try (OutputStream output = getContentResolver().openOutputStream(destination, "w")) {
+            if (output == null) throw new IllegalStateException("تعذر فتح ملف الحفظ");
+            output.write(pendingExportText.getBytes(StandardCharsets.UTF_8));
+            Toast.makeText(this, "تم حفظ الملف بنجاح", Toast.LENGTH_LONG).show();
+        } catch (Exception ex) {
+            Toast.makeText(this, "فشل حفظ الملف: " + ex.getMessage(), Toast.LENGTH_LONG).show();
+        } finally {
+            pendingExportText = null;
+        }
     }
 
     private void shareProject() {
@@ -369,7 +457,7 @@ public class MainActivity extends Activity {
     }
 
     private void updateStatus() {
-        if (status != null) status.setText("جاهز • تتم معالجة الخطة محلياً على الهاتف");
+        if (status != null) status.setText("جاهز • إعداد المشاهد والملفات يتم محلياً على الهاتف");
     }
 
     private void addSection(LinearLayout parent, String label) {
