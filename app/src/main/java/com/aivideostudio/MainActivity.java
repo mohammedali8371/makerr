@@ -39,6 +39,7 @@ public class MainActivity extends Activity {
     private TextView status, planView, mediaView, geminiOutput;
     private LinearLayout planContainer;
     private PromptPlanner.Plan currentPlan;
+    private boolean restoringDraft = false;
     private final List<Uri> selectedMedia = new ArrayList<>();
 
     private final BroadcastReceiver geminiReceiver = new BroadcastReceiver() {
@@ -116,7 +117,9 @@ public class MainActivity extends Activity {
         promptInput.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
             @Override public void onTextChanged(CharSequence s, int start, int before, int count) { }
-            @Override public void afterTextChanged(Editable editable) { saveDraft(); }
+            @Override public void afterTextChanged(Editable editable) {
+                if (!restoringDraft) saveDraft();
+            }
         });
         promptInput.setPadding(dp(15), dp(14), dp(15), dp(14));
         promptInput.setBackground(rounded(0xFFFFFFFF, 0xFFE1E5EF, dp(16)));
@@ -319,22 +322,30 @@ public class MainActivity extends Activity {
     }
 
     private void restoreDraft() {
-        android.content.SharedPreferences prefs = getSharedPreferences("makerr_project", MODE_PRIVATE);
-        String prompt = prefs.getString("prompt", "");
-        if (!prompt.isEmpty()) {
-            promptInput.setText(prompt);
-            try { currentPlan = PromptPlanner.create(prompt); renderPlan(currentPlan); }
-            catch (Exception ignored) { }
-        }
-        Set<String> saved = prefs.getStringSet("media", new HashSet<>());
-        if (saved != null) {
-            for (String value : saved) {
-                try {
-                    Uri uri = Uri.parse(value);
-                    getContentResolver().openFileDescriptor(uri, "r").close();
-                    if (!selectedMedia.contains(uri)) selectedMedia.add(uri);
-                } catch (Exception ignored) { }
+        restoringDraft = true;
+        try {
+            android.content.SharedPreferences prefs = getSharedPreferences("makerr_project", MODE_PRIVATE);
+            String prompt = prefs.getString("prompt", "");
+            if (!prompt.isEmpty()) {
+                promptInput.setText(prompt);
+                try { currentPlan = PromptPlanner.create(prompt); renderPlan(currentPlan); }
+                catch (Exception ignored) { }
             }
+            Set<String> saved = prefs.getStringSet("media", new HashSet<>());
+            if (saved != null) {
+                for (String value : saved) {
+                    try {
+                        Uri uri = Uri.parse(value);
+                        android.os.ParcelFileDescriptor descriptor = getContentResolver().openFileDescriptor(uri, "r");
+                        if (descriptor != null) {
+                            descriptor.close();
+                            if (!selectedMedia.contains(uri)) selectedMedia.add(uri);
+                        }
+                    } catch (Exception ignored) { }
+                }
+            }
+        } finally {
+            restoringDraft = false;
         }
         refreshMediaLabel();
     }
