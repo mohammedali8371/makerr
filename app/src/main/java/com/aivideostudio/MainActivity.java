@@ -635,8 +635,9 @@ public class MainActivity extends Activity {
             Toast.makeText(this, "لم يتم العثور على تطبيق Gemini. ثبّته وسجّل الدخول أولاً.", Toast.LENGTH_LONG).show();
             return;
         }
+        long requestToken = System.currentTimeMillis();
         String aiRequest = "أنت مخطط إنتاج فيديو محترف. حلّل فكرة الفيديو التالية واكتب بالعربية خطة عملية مختصرة. "
-                + "ابدأ بسطر واحد بهذا التنسيق الحرفي: CANVA_SEARCH: ثم عبارة بحث قصيرة مناسبة للقوالب. "
+                + "ابدأ أول سطر حرفياً بهذا المعرّف: MAKERR_RESULT_ID:" + requestToken + " ثم في السطر التالي اكتب CANVA_SEARCH: متبوعاً بعبارة بحث قصيرة مناسبة لقوالب Canva. "
                 + "بعده اكتب 4 إلى 6 مشاهد، ولكل مشهد: وصف بصري واقعي، نص الشاشة، التعليق الصوتي، والمؤثر الصوتي. "
                 + "اقترح أسلوباً بصرياً ومقاس الفيديو. لا تدّع أنك أنشأت أو حمّلت ملفات. الفكرة: " + idea;
         getSharedPreferences("makerr_automation", MODE_PRIVATE).edit()
@@ -644,7 +645,7 @@ public class MainActivity extends Activity {
                 .putBoolean("running", true).putString("status", "إرسال الفكرة إلى Gemini لتحليلها").apply();
         getSharedPreferences("gemini_bridge", MODE_PRIVATE).edit()
                 .putString("pending_request", aiRequest).putString("state", "starting")
-                .putString("response", "").putLong("request_token", System.currentTimeMillis()).apply();
+                .putString("response", "").putLong("request_token", requestToken).apply();
         try {
             startActivity(launch);
             if (status != null) status.setText("تم فتح Gemini؛ انتظر تحضير الخطة ثم ارجع إلى MAKERR.");
@@ -660,6 +661,11 @@ public class MainActivity extends Activity {
         String aiResponse = getSharedPreferences("gemini_bridge", MODE_PRIVATE).getString("response", "");
         if (!"response_candidate".equals(aiState) || aiResponse.trim().length() < 40) {
             Toast.makeText(this, "لم يكتمل رد Gemini بعد. ارجع إلى Gemini وانتظر انتهاء الإجابة، ثم عد إلى MAKERR.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        long expectedToken = getSharedPreferences("gemini_bridge", MODE_PRIVATE).getLong("request_token", 0L);
+        if (!aiResponse.contains("MAKERR_RESULT_ID:" + expectedToken)) {
+            Toast.makeText(this, "الرد لا يحمل معرّف الطلب الحالي؛ تجاهلت الرد حتى لا أستخدم نتيجة قديمة.", Toast.LENGTH_LONG).show();
             return;
         }
         if (!aiResponse.toUpperCase().contains("CANVA_SEARCH:")) {
