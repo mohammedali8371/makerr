@@ -61,8 +61,10 @@ public class CanvaAutomationService extends AccessibilityService {
                         set = field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args);
                     }
                     if (set) {
-                        boolean submitted = field.performAction(AccessibilityNodeInfo.ACTION_IME_ENTER);
-                        if (!submitted) {
+                        // AccessibilityNodeInfo does not expose a portable IME-enter action.
+                        // Prefer a clearly labeled Search control; otherwise leave submission to the user.
+                        boolean submitted = false;
+                        {
                             AccessibilityNodeInfo searchButton = findLabel(root,
                                     new String[]{"Search", "بحث", "Search templates", "البحث", "Go"});
                             if (searchButton != null) submitted = clickNode(searchButton);
