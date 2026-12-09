@@ -3,6 +3,8 @@ package com.aivideostudio;
 import android.app.Activity;
 import android.content.ClipData;
 import android.content.ClipboardManager;
+import android.content.BroadcastReceiver;
+import android.content.IntentFilter;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
@@ -31,10 +33,19 @@ public class MainActivity extends Activity {
     private TextView mediaView;
     private PromptPlanner.Plan currentPlan;
     private final List<Uri> selectedMedia = new ArrayList<>();
+    private final BroadcastReceiver geminiReceiver = new BroadcastReceiver() {
+        @Override public void onReceive(Context context, Intent intent) { refreshGeminiResult(); }
+    };
 
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         buildScreen();
+        registerReceiver(geminiReceiver, new IntentFilter("com.aivideostudio.GEMINI_BRIDGE_UPDATE"));
+    }
+
+    @Override protected void onDestroy() {
+        try { unregisterReceiver(geminiReceiver); } catch (IllegalArgumentException ignored) { }
+        super.onDestroy();
     }
 
     @Override protected void onResume() {
@@ -95,7 +106,15 @@ public class MainActivity extends Activity {
         mediaView.setPadding(0, dp(6), 0, dp(8));
         content.addView(mediaView, matchWrap());
 
-        addSection(content, "3 — افتح CapCut ونفّذ المونتاج");
+        addSection(content, "3 — ربط Gemini الذكي");
+        Button geminiSetup = button("تفعيل مساعد Gemini");
+        geminiSetup.setOnClickListener(v -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
+        content.addView(geminiSetup, matchWrap());
+        Button geminiTest = button("اختبار Gemini — إرسال طلب تجريبي");
+        geminiTest.setOnClickListener(v -> launchGeminiTest());
+        content.addView(geminiTest, matchWrap());
+
+        addSection(content, "4 — افتح CapCut ونفّذ المونتاج");
         Button accessibility = button("إعداد مساعد CapCut");
         accessibility.setOnClickListener(v -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
         content.addView(accessibility, matchWrap());
@@ -125,7 +144,7 @@ public class MainActivity extends Activity {
         updateStatus();
 
         TextView note = new TextView(this);
-        note.setText("ملاحظة مهمة: هذه النسخة تنشئ خطة محلية فقط. اختيار القالب العام واستبدال المقاطع وإضافة الصوت والنصوص يتم يدوياً داخل CapCut حالياً. لا يوجد اتصال بخدمات خارجية، ولا يتم رفع ملفاتك أو تصدير فيديو تلقائياً.");
+        note.setText("ملاحظة: ربط Gemini تجريبي ويعتمد على عناصر واجهته؛ قد يحتاج إرسال الطلب أو نسخ الرد يدوياً إذا تغيّر تصميم التطبيق أو منع الوصول إلى النص. لا يتم رفع ملفات الوسائط تلقائياً ولا تصدير فيديو دون موافقتك.");
         note.setTextSize(12);
         note.setTextColor(0xFF64748B);
         content.addView(note, matchWrap());
@@ -133,6 +152,46 @@ public class MainActivity extends Activity {
         root.addView(scroll, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
         setContentView(root);
+    }
+
+
+    private void launchGeminiTest() {
+        String request = promptInput.getText().toString().trim();
+        if (request.isEmpty()) request = "أجب بالعربية باختصار: اكتب فكرة فيديو تعليمية من ثلاثة مشاهد.";
+        getSharedPreferences("gemini_bridge", MODE_PRIVATE).edit()
+                .putString("pending_request", request).putString("state", "starting").putString("response", "").apply();
+        Intent launch = getPackageManager().getLaunchIntentForPackage("com.google.android.apps.bard");
+        if (launch == null) {
+            Toast.makeText(this, "لم يتم العثور على تطبيق Gemini. ثبّته أو حدّثه أولاً.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        try {
+            startActivity(launch);
+            status.setText("Gemini: تم فتح التطبيق. ينتظر MAKERR ظهور حقل الكتابة لإدخال الطلب.");
+        } catch (Exception ex) {
+            Toast.makeText(this, "تعذر فتح Gemini: " + ex.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void refreshGeminiResult() {
+        if (status == null) return;
+        android.content.SharedPreferences prefs = getSharedPreferences("gemini_bridge", MODE_PRIVATE);
+        String state = prefs.getString("state", "idle");
+        String response = prefs.getString("response", "");
+        String label;
+        switch (state) {
+            case "opened_waiting_input": label = "Gemini مفتوح؛ لم يتم العثور على حقل الكتابة بعد."; break;
+            case "request_inserted": label = "تم إدخال الطلب في Gemini؛ يجري البحث عن زر الإرسال."; break;
+            case "request_sent_waiting_response": label = "تم إرسال الطلب؛ ننتظر اكتمال رد Gemini."; break;
+            case "response_candidate":
+                label = "تم التقاط نص ظاهر من Gemini (مرشح للمراجعة):";
+                if (!response.isEmpty()) planView.setText(response);
+                break;
+            case "input_not_accessible": label = "تعذر الوصول إلى حقل الكتابة. أكمل الإرسال يدوياً داخل Gemini."; break;
+            case "interrupted": label = "توقفت خدمة Gemini بواسطة النظام."; break;
+            default: label = "حالة Gemini: " + state;
+        }
+        status.setText(label);
     }
 
     private void createPlan() {
