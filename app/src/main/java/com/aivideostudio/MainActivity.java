@@ -152,6 +152,9 @@ public class MainActivity extends Activity {
         Button shareImport = actionButton("إرشادات الاستيراد من Canva", 0xFF27345B);
         shareImport.setOnClickListener(v -> Toast.makeText(this, "في Canva اختر مشاركة أو تنزيل، ثم مشاركة إلى MAKERR. سيستقبل التطبيق الملفات التي يرسلها Canva مثل الصور أو الفيديو أو PDF؛ لا يمكن تحويلها تلقائياً إلى مشروع Canva قابل للتحرير.", Toast.LENGTH_LONG).show());
         mediaCard.addView(shareImport, buttonParams());
+        Button sendCapCut = actionButton("إرسال الوسائط مباشرة إلى CapCut", 0xFF18845B);
+        sendCapCut.setOnClickListener(v -> shareProjectToCapCut());
+        mediaCard.addView(sendCapCut, buttonParams());
         content.addView(mediaCard, matchWrap());
 
         addSection(content, "مساعدات التطبيقات");
@@ -273,7 +276,7 @@ public class MainActivity extends Activity {
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         intent.setType("*/*");
-        intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"image/*", "video/*", "application/pdf"});
+        intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"image/*", "video/*", "audio/*", "application/pdf"});
         intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
         intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
         startActivityForResult(intent, PICK_MEDIA);
@@ -402,6 +405,50 @@ public class MainActivity extends Activity {
             Toast.makeText(this, "فشل حفظ الملف: " + ex.getMessage(), Toast.LENGTH_LONG).show();
         } finally {
             pendingExportText = null;
+        }
+    }
+
+    private void shareProjectToCapCut() {
+        if (selectedMedia.isEmpty()) {
+            Toast.makeText(this, "أضف صوراً أو فيديوهات أو ملفات صوتية أولاً.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        Intent launch = getPackageManager().getLaunchIntentForPackage("com.lemon.lvoverseas");
+        if (launch == null) launch = getPackageManager().getLaunchIntentForPackage("com.lemon.lvoverseas.huawei");
+        String packageName = launch == null || launch.getComponent() == null ? null : launch.getComponent().getPackageName();
+        if (packageName == null) {
+            Toast.makeText(this, "لم أجد CapCut. ثبّته وسجّل الدخول ثم حاول مجدداً.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        try {
+            Intent send;
+            if (selectedMedia.size() == 1) {
+                Uri uri = selectedMedia.get(0);
+                send = new Intent(Intent.ACTION_SEND);
+                String type = getContentResolver().getType(uri);
+                send.setType(type == null ? "*/*" : type);
+                send.putExtra(Intent.EXTRA_STREAM, uri);
+            } else {
+                send = new Intent(Intent.ACTION_SEND_MULTIPLE);
+                send.setType("*/*");
+                send.putParcelableArrayListExtra(Intent.EXTRA_STREAM, new ArrayList<>(selectedMedia));
+            }
+            send.setPackage(packageName);
+            send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            ClipData clip = ClipData.newUri(getContentResolver(), "MAKERR media", selectedMedia.get(0));
+            for (int i = 1; i < selectedMedia.size(); i++) clip.addItem(new ClipData.Item(selectedMedia.get(i)));
+            send.setClipData(clip);
+            if (currentPlan != null) send.putExtra(Intent.EXTRA_TEXT, currentPlan.toReadableText());
+            getSharedPreferences("makerr_automation", MODE_PRIVATE).edit()
+                    .putBoolean("running", true).putString("phase", "CAPCUT_IMPORT_HANDOFF")
+                    .putString("status", "تم إرسال الوسائط إلى CapCut؛ بانتظار تأكيد استقبالها")
+                    .putInt("media_count", selectedMedia.size()).apply();
+            startActivity(send);
+            Toast.makeText(this, "أرسل MAKERR " + selectedMedia.size() + " ملفاً إلى CapCut. أكمل الاستيراد إذا طلب التطبيق ذلك.", Toast.LENGTH_LONG).show();
+        } catch (Exception ex) {
+            getSharedPreferences("makerr_automation", MODE_PRIVATE).edit()
+                    .putString("status", "تعذر إرسال الملفات إلى CapCut: " + ex.getMessage()).apply();
+            Toast.makeText(this, "تعذر إرسال الملفات: " + ex.getMessage(), Toast.LENGTH_LONG).show();
         }
     }
 
