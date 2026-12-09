@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">AI Video Studio</string>
+    <string name="app_name">MAKERR AI Video Studio</string>
     <string name="accessibility_service_name">مساعد CapCut</string>
     <string name="accessibility_service_description">يسمح للمستخدم بتفعيل مساعد يتحكم في واجهة CapCut بعد موافقته الصريحة.</string>
+    <string name="gemini_accessibility_service_name">مساعد Gemini من MAKERR</string>
+    <string name="gemini_accessibility_service_description">يتفاعل مع واجهة Gemini فقط أثناء فتحه، لإدخال الطلبات وقراءة النص الظاهر، بعد موافقة المستخدم.</string>
 </resources>
