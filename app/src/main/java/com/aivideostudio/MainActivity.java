@@ -408,7 +408,9 @@ public class MainActivity extends Activity {
         if (promptInput != null) project.prompt = promptInput.getText().toString().trim();
         project.mediaUris.clear();
         for (Uri u : selectedMedia) project.mediaUris.add(u.toString());
-        if (currentPlan != null) {
+        // Syncing the screen must not rebuild scenes: doing so erased media assignments
+        // and reset the workflow stage every time the draft was saved.
+        if ((project.scenes == null || project.scenes.isEmpty()) && currentPlan != null) {
             ProjectStore.applyPlan(project, currentPlan);
         }
     }
@@ -702,11 +704,14 @@ public class MainActivity extends Activity {
             if (project.prompt != null && !project.prompt.isEmpty()) {
                 promptInput.setText(project.prompt);
                 try {
-                    currentPlan = PromptPlanner.create(project.prompt);
-                    ProjectStore.applyPlan(project, currentPlan);
-                    // keep stage/status if already advanced
-                    if (project.geminiResponse != null && !project.geminiResponse.isEmpty() && project.stage == ProjectStore.Stage.SCENES_READY) {
-                        project.stage = ProjectStore.Stage.SCRIPT_READY;
+                    // Restore the saved AI plan when available; never replace persisted scene assets.
+                    if (project.geminiResponse != null && !project.geminiResponse.trim().isEmpty()) {
+                        currentPlan = PromptPlanner.parseGeminiPlan(project.geminiResponse, project.prompt);
+                    } else {
+                        currentPlan = PromptPlanner.create(project.prompt);
+                    }
+                    if (project.scenes == null || project.scenes.isEmpty()) {
+                        ProjectStore.applyPlan(project, currentPlan);
                     }
                     renderPlan(currentPlan);
                 } catch (Exception ignored) { }
@@ -914,27 +919,33 @@ public class MainActivity extends Activity {
         if ("response_candidate".equals(state) && response.length() > 0) {
             if (geminiOutput != null) geminiOutput.setText("رد Gemini للمراجعة — جاهز\n\n" + response);
             status.setText("اكتمل رد Gemini واستقر. تم تحليل الرد إلى مشاهد داخل MAKERR.");
+            boolean isNewGeminiResponse = !response.equals(project.geminiResponse)
+                    || project.scenes == null || project.scenes.isEmpty();
             project.geminiResponse = response;
             String search = extractCanvaSearch(response);
             if (search.isEmpty()) search = PromptPlanner.extractCanvaSearch(response);
             if (!search.isEmpty()) project.canvaSearch = search;
-            try {
-                PromptPlanner.Plan aiPlan = PromptPlanner.parseGeminiPlan(response, project.prompt);
-                if (aiPlan != null && aiPlan.scenes != null && !aiPlan.scenes.isEmpty()) {
-                    currentPlan = aiPlan;
-                    ProjectStore.applyPlan(project, aiPlan);
-                    if (!search.isEmpty()) project.canvaSearch = search;
-                    project.stage = ProjectStore.Stage.SCENES_READY;
-                    project.statusMessage = "تم تحليل رد Gemini إلى مشاهد قابلة للمراجعة";
-                    renderPlan(currentPlan);
-                } else {
+            // Accessibility broadcasts and onResume can fire repeatedly for the same answer.
+            // Parse it only once so already-linked scene media and later workflow stages survive.
+            if (isNewGeminiResponse) {
+                try {
+                    PromptPlanner.Plan aiPlan = PromptPlanner.parseGeminiPlan(response, project.prompt);
+                    if (aiPlan != null && aiPlan.scenes != null && !aiPlan.scenes.isEmpty()) {
+                        currentPlan = aiPlan;
+                        ProjectStore.applyPlan(project, aiPlan);
+                        if (!search.isEmpty()) project.canvaSearch = search;
+                        project.stage = ProjectStore.Stage.SCENES_READY;
+                        project.statusMessage = "تم تحليل رد Gemini إلى مشاهد قابلة للمراجعة";
+                        renderPlan(currentPlan);
+                    } else {
+                        project.stage = ProjectStore.Stage.SCRIPT_READY;
+                        project.statusMessage = "وصل رد Gemini لكن لم يتم استخراج مشاهد تلقائياً (يمكن إنشاء خطة محلية).";
+                    }
+                } catch (Exception ex) {
                     project.stage = ProjectStore.Stage.SCRIPT_READY;
-                    project.statusMessage = "وصل رد Gemini لكن لم يتم استخراج مشاهد تلقائياً (يمكن إنشاء خطة محلية).";
+                    project.statusMessage = "وصل رد Gemini؛ تعذر تحليل المشاهد تلقائياً: " + ex.getMessage();
+                    project.lastError = String.valueOf(ex.getMessage());
                 }
-            } catch (Exception ex) {
-                project.stage = ProjectStore.Stage.SCRIPT_READY;
-                project.statusMessage = "وصل رد Gemini؛ تعذر تحليل المشاهد تلقائياً: " + ex.getMessage();
-                project.lastError = String.valueOf(ex.getMessage());
             }
             ProjectStore.save(this, project);
             refreshPipelineStatus();
