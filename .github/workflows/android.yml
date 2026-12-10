@@ -31,11 +31,11 @@ jobs:
         with:
           packages: platform-tools platforms;android-35 build-tools;35.0.0
 
+      - name: Run unit tests
+        run: gradle --no-daemon testDebugUnitTest
+
       - name: Build debug APK
         run: gradle --no-daemon assembleDebug
-
-      - name: Run unit tests
-        run: gradle --no-daemon testDebugUnitTest || true
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
